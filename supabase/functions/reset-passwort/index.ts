@@ -2,7 +2,8 @@
 // Edge Function: reset-passwort
 //
 // Setzt das Passwort EINER Personalnummer neu. Nur fuer Administratoren.
-// Mitarbeitende koennen ihr Passwort nicht selbst zuruecksetzen.
+// Das Startpasswort gilt danach wieder, und der Mitarbeiter muss beim
+// naechsten Login ein eigenes Passwort setzen (siehe passwort-setzen).
 // =====================================================================
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
@@ -104,7 +105,7 @@ Deno.serve(async (req: Request) => {
   const fp = await fingerabdruck(pn, pw, serviceKey);
   const { error: updFehler } = await admin
     .from("employees")
-    .update({ passwort_fp: fp })
+    .update({ passwort_fp: fp, muss_pw_aendern: true })
     .eq("personalnummer", pn);
   if (updFehler) return antwort({ fehler: updFehler.message }, 500);
 
