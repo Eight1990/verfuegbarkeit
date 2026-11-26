@@ -7,6 +7,13 @@
 <meta name="color-scheme" content="light">
 <title>Verfügbarkeit</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23C5D32A'/%3E%3Cpath d='M8 17l5 5 11-12' stroke='%234D4D4D' stroke-width='4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#ffffff">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ZiG Minijob">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 
 <!--
   =====================================================================
@@ -226,6 +233,16 @@
   .meldung.gut{background:#e8f0c8;border:2px solid var(--gruen-dunkel);}
   .meldung.schlecht{background:#fbe6e4;border:2px solid var(--rot);color:var(--rot);}
   .meldung.info{background:#ececeb;border:2px solid var(--rand);}
+  /* App installieren (PWA) */
+  .inst-karte{background:#fff;border:2px solid var(--gruen-dunkel);border-radius:14px;padding:14px 16px;margin:14px 0;}
+  .inst-karte h3{margin:0 0 6px;font-size:18px;}
+  .inst-karte p{margin:0 0 10px;font-size:15px;}
+  .inst-karte ol{margin:0 0 12px;padding-left:22px;font-size:15px;}
+  .inst-karte li{margin:4px 0;}
+  .inst-knoepfe{display:flex;gap:10px;flex-wrap:wrap;}
+  .inst-knoepfe button{flex:1 1 140px;min-height:48px;border-radius:12px;font-family:inherit;font-size:16px;font-weight:bold;cursor:pointer;}
+  .inst-ja{background:var(--gruen);border:none;color:var(--grau);}
+  .inst-spaeter{background:#fff;border:2px solid var(--rand);color:var(--grau);}
 
   #bestaetigung{
     position:fixed;inset:0;z-index:50;background:rgba(77,77,77,.93);
@@ -681,6 +698,7 @@
 
       <button type="button" class="login-wechsel" id="btn-login-wechsel"></button>
     </div>
+    <div id="inst-login" class="verborgen" aria-live="polite"></div>
   </div>
 </section>
 
@@ -727,6 +745,7 @@
     <!-- Startseite: zwei Wege -->
     <div id="ma-start">
       <div id="boerse-ma" aria-live="polite"></div>
+      <div id="inst-ma" class="verborgen" aria-live="polite"></div>
       <button type="button" class="start-knopf" id="btn-start-planung">
         <span class="start-titel" id="start-planung-titel"></span>
         <span class="start-info" id="start-planung-info"></span>
@@ -1035,6 +1054,12 @@ const TEXTE_DE = {
   sprache_titel:         "Sprache",
   sprache_waehlen:       "Sprache wählen",
   schliessen:            "Schließen",
+  inst_titel:            "Als App auf dem Handy speichern",
+  inst_text:             "Dann öffnen Sie die Verfügbarkeit mit einem Tipp auf das Symbol „ZiG Minijob“ – ohne Browser und ohne Adresse eintippen.",
+  inst_btn:              "App installieren",
+  inst_spaeter:          "Später",
+  inst_ios_text:         "So legen Sie die App auf Ihren Home-Bildschirm:",
+  inst_ios_schritte:     ["Unten in Safari auf „Teilen“ tippen (Quadrat mit Pfeil nach oben).","„Zum Home-Bildschirm“ wählen (eventuell nach unten wischen).","Oben rechts auf „Hinzufügen“ tippen."],
   recht_hinweis:         "",
 
   // Kopfzeile und Seitentitel
@@ -1279,6 +1304,12 @@ const UEBERSETZUNGEN = {
     schicht_namen: { FRUEH: "Early", SPAET: "Late", LANG: "Long", BUERO: "Office" },
     heute: "Today", morgen: "Tomorrow", heute_klammer: " (today)", ma_schichten_anzahl: "Shifts: ",
     sprache_titel: "Language", sprache_waehlen: "Choose language", schliessen: "Close",
+    inst_titel: "Save as an app on your phone",
+    inst_text: "Then you open the availability with one tap on the “ZiG Minijob” icon – no browser, no typing the address.",
+    inst_btn: "Install app",
+    inst_spaeter: "Later",
+    inst_ios_text: "How to put the app on your Home Screen:",
+    inst_ios_schritte: ["In Safari, tap “Share” at the bottom (square with an arrow pointing up).","Choose “Add to Home Screen” (you may need to scroll down).","Tap “Add” at the top right."],
     recht_hinweis: "Impressum and Datenschutz (legal notice and privacy policy) are only available in German. The German version is the legally binding one."
   },
   uk: {
@@ -1326,6 +1357,12 @@ const UEBERSETZUNGEN = {
     schicht_namen: { FRUEH: "Рання", SPAET: "Пізня", LANG: "Довга", BUERO: "Офіс" },
     heute: "Сьогодні", morgen: "Завтра", heute_klammer: " (сьогодні)", ma_schichten_anzahl: "Змін: ",
     sprache_titel: "Мова", sprache_waehlen: "Обрати мову", schliessen: "Закрити",
+    inst_titel: "Зберегти як застосунок на телефоні",
+    inst_text: "Тоді ви відкриватимете доступність одним дотиком до значка «ZiG Minijob» – без браузера і без введення адреси.",
+    inst_btn: "Встановити застосунок",
+    inst_spaeter: "Пізніше",
+    inst_ios_text: "Як додати застосунок на початковий екран:",
+    inst_ios_schritte: ["У Safari внизу торкніться «Поширити» (квадрат зі стрілкою вгору).","Виберіть «На початковий екран» (можливо, треба прокрутити вниз).","Угорі праворуч торкніться «Додати»."],
     recht_hinweis: "Impressum і Datenschutz (вихідні дані та політика конфіденційності) доступні лише німецькою. Юридично обов’язковою є німецька версія."
   },
   tr: {
@@ -1373,6 +1410,12 @@ const UEBERSETZUNGEN = {
     schicht_namen: { FRUEH: "Sabah", SPAET: "Akşam", LANG: "Uzun", BUERO: "Ofis" },
     heute: "Bugün", morgen: "Yarın", heute_klammer: " (bugün)", ma_schichten_anzahl: "Vardiya: ",
     sprache_titel: "Dil", sprache_waehlen: "Dil seç", schliessen: "Kapat",
+    inst_titel: "Telefona uygulama olarak kaydedin",
+    inst_text: "Böylece uygunluk bilgilerinizi “ZiG Minijob” simgesine tek dokunuşla açarsınız – tarayıcı ve adres yazmadan.",
+    inst_btn: "Uygulamayı yükle",
+    inst_spaeter: "Daha sonra",
+    inst_ios_text: "Uygulamayı ana ekrana şöyle eklersiniz:",
+    inst_ios_schritte: ["Safari’de alttaki “Paylaş” düğmesine dokunun (yukarı oklu kare).","“Ana Ekrana Ekle”yi seçin (gerekirse aşağı kaydırın).","Sağ üstteki “Ekle”ye dokunun."],
     recht_hinweis: "Impressum ve Datenschutz (yasal bilgiler ve gizlilik politikası) yalnızca Almanca olarak mevcuttur. Hukuken geçerli olan Almanca sürümdür."
   },
   bs: {
@@ -1420,6 +1463,12 @@ const UEBERSETZUNGEN = {
     schicht_namen: { FRUEH: "Jutarnja", SPAET: "Večernja", LANG: "Duga", BUERO: "Kancelarija" },
     heute: "Danas", morgen: "Sutra", heute_klammer: " (danas)", ma_schichten_anzahl: "Smjena: ",
     sprache_titel: "Jezik", sprache_waehlen: "Odaberi jezik", schliessen: "Zatvori",
+    inst_titel: "Sačuvajte kao aplikaciju na telefonu",
+    inst_text: "Tada dostupnost otvarate jednim dodirom na ikonu „ZiG Minijob“ – bez preglednika i bez upisivanja adrese.",
+    inst_btn: "Instaliraj aplikaciju",
+    inst_spaeter: "Kasnije",
+    inst_ios_text: "Ovako stavljate aplikaciju na početni ekran:",
+    inst_ios_schritte: ["U Safariju dolje dodirnite „Dijeli“ (kvadrat sa strelicom prema gore).","Odaberite „Dodaj na početni zaslon“ (po potrebi pomaknite prema dolje).","Gore desno dodirnite „Dodaj“."],
     recht_hinweis: "Impressum i Datenschutz (pravne informacije i politika privatnosti) dostupni su samo na njemačkom jeziku. Pravno obavezujuća je njemačka verzija."
   },
   hr: {
@@ -1467,6 +1516,12 @@ const UEBERSETZUNGEN = {
     schicht_namen: { FRUEH: "Jutarnja", SPAET: "Večernja", LANG: "Duga", BUERO: "Ured" },
     heute: "Danas", morgen: "Sutra", heute_klammer: " (danas)", ma_schichten_anzahl: "Smjena: ",
     sprache_titel: "Jezik", sprache_waehlen: "Odaberi jezik", schliessen: "Zatvori",
+    inst_titel: "Spremite kao aplikaciju na mobitel",
+    inst_text: "Tada dostupnost otvarate jednim dodirom na ikonu „ZiG Minijob“ – bez preglednika i bez upisivanja adrese.",
+    inst_btn: "Instaliraj aplikaciju",
+    inst_spaeter: "Kasnije",
+    inst_ios_text: "Ovako stavljate aplikaciju na početni zaslon:",
+    inst_ios_schritte: ["U Safariju dolje dodirnite „Dijeli“ (kvadrat sa strelicom prema gore).","Odaberite „Dodaj na početni zaslon“ (po potrebi pomaknite prema dolje).","Gore desno dodirnite „Dodaj“."],
     recht_hinweis: "Impressum i Datenschutz (pravne informacije i politika privatnosti) dostupni su samo na njemačkom jeziku. Pravno obvezujuća je njemačka verzija."
   },
   sr: {
@@ -1514,6 +1569,12 @@ const UEBERSETZUNGEN = {
     schicht_namen: { FRUEH: "Jutarnja", SPAET: "Večernja", LANG: "Duga", BUERO: "Kancelarija" },
     heute: "Danas", morgen: "Sutra", heute_klammer: " (danas)", ma_schichten_anzahl: "Smena: ",
     sprache_titel: "Jezik", sprache_waehlen: "Izaberi jezik", schliessen: "Zatvori",
+    inst_titel: "Sačuvajte kao aplikaciju na telefonu",
+    inst_text: "Tada dostupnost otvarate jednim dodirom na ikonu „ZiG Minijob“ – bez pregledača i bez kucanja adrese.",
+    inst_btn: "Instaliraj aplikaciju",
+    inst_spaeter: "Kasnije",
+    inst_ios_text: "Ovako stavljate aplikaciju na početni ekran:",
+    inst_ios_schritte: ["U Safariju dole dodirnite „Deli“ (kvadrat sa strelicom nagore).","Izaberite „Dodaj na početni ekran“ (po potrebi pomerite nadole).","Gore desno dodirnite „Dodaj“."],
     recht_hinweis: "Impressum i Datenschutz (pravne informacije i politika privatnosti) dostupni su samo na nemačkom jeziku. Pravno obavezujuća je nemačka verzija."
   },
   hu: {
@@ -1561,6 +1622,12 @@ const UEBERSETZUNGEN = {
     schicht_namen: { FRUEH: "Korai", SPAET: "Késői", LANG: "Hosszú", BUERO: "Iroda" },
     heute: "Ma", morgen: "Holnap", heute_klammer: " (ma)", ma_schichten_anzahl: "Műszakok: ",
     sprache_titel: "Nyelv", sprache_waehlen: "Nyelv választása", schliessen: "Bezárás",
+    inst_titel: "Mentse alkalmazásként a telefonra",
+    inst_text: "Így a rendelkezésre állást egy érintéssel nyitja meg a „ZiG Minijob” ikonnal – böngésző és címbeírás nélkül.",
+    inst_btn: "Alkalmazás telepítése",
+    inst_spaeter: "Később",
+    inst_ios_text: "Így teszi az alkalmazást a Főképernyőre:",
+    inst_ios_schritte: ["A Safariban alul koppintson a „Megosztás” gombra (négyzet felfelé mutató nyíllal).","Válassza a „Főképernyőhöz adás” lehetőséget (lehet, hogy lejjebb kell görgetni).","Jobb felül koppintson a „Hozzáadás” gombra."],
     recht_hinweis: "Az Impressum és a Datenschutz (jogi közlemény és adatvédelmi nyilatkozat) csak németül érhető el. Jogilag a német változat a kötelező."
   },
   ro: {
@@ -1608,6 +1675,12 @@ const UEBERSETZUNGEN = {
     schicht_namen: { FRUEH: "Dimineață", SPAET: "Seară", LANG: "Lungă", BUERO: "Birou" },
     heute: "Astăzi", morgen: "Mâine", heute_klammer: " (astăzi)", ma_schichten_anzahl: "Ture: ",
     sprache_titel: "Limba", sprache_waehlen: "Alege limba", schliessen: "Închide",
+    inst_titel: "Salvați ca aplicație pe telefon",
+    inst_text: "Astfel deschideți disponibilitatea cu o singură atingere pe pictograma „ZiG Minijob” – fără browser și fără a tasta adresa.",
+    inst_btn: "Instalează aplicația",
+    inst_spaeter: "Mai târziu",
+    inst_ios_text: "Așa puneți aplicația pe ecranul principal:",
+    inst_ios_schritte: ["În Safari, jos, atingeți „Partajează” (pătrat cu săgeată în sus).","Alegeți „Adaugă pe ecranul principal” (poate trebuie să derulați în jos).","Sus în dreapta atingeți „Adaugă”."],
     recht_hinweis: "Impressum și Datenschutz (mențiuni legale și politica de confidențialitate) sunt disponibile doar în limba germană. Versiunea germană este cea obligatorie din punct de vedere juridic."
   },
   es: {
@@ -1655,6 +1728,12 @@ const UEBERSETZUNGEN = {
     schicht_namen: { FRUEH: "Mañana", SPAET: "Tarde", LANG: "Largo", BUERO: "Oficina" },
     heute: "Hoy", morgen: "Mañana", heute_klammer: " (hoy)", ma_schichten_anzahl: "Turnos: ",
     sprache_titel: "Idioma", sprache_waehlen: "Elegir idioma", schliessen: "Cerrar",
+    inst_titel: "Guardar como app en el móvil",
+    inst_text: "Así abre la disponibilidad con un toque en el icono «ZiG Minijob», sin navegador y sin escribir la dirección.",
+    inst_btn: "Instalar app",
+    inst_spaeter: "Más tarde",
+    inst_ios_text: "Así se pone la app en la pantalla de inicio:",
+    inst_ios_schritte: ["En Safari, toque «Compartir» abajo (cuadrado con flecha hacia arriba).","Elija «Añadir a pantalla de inicio» (quizá tenga que desplazarse hacia abajo).","Arriba a la derecha toque «Añadir»."],
     recht_hinweis: "Impressum y Datenschutz (aviso legal y política de privacidad) solo están disponibles en alemán. La versión jurídicamente vinculante es la alemana."
   },
   el: {
@@ -1702,6 +1781,12 @@ const UEBERSETZUNGEN = {
     schicht_namen: { FRUEH: "Πρωινή", SPAET: "Απογευματινή", LANG: "Μεγάλη", BUERO: "Γραφείο" },
     heute: "Σήμερα", morgen: "Αύριο", heute_klammer: " (σήμερα)", ma_schichten_anzahl: "Βάρδιες: ",
     sprache_titel: "Γλώσσα", sprache_waehlen: "Επιλογή γλώσσας", schliessen: "Κλείσιμο",
+    inst_titel: "Αποθήκευση ως εφαρμογή στο κινητό",
+    inst_text: "Έτσι ανοίγετε τη διαθεσιμότητα με ένα άγγιγμα στο εικονίδιο «ZiG Minijob» – χωρίς πρόγραμμα περιήγησης και χωρίς πληκτρολόγηση διεύθυνσης.",
+    inst_btn: "Εγκατάσταση εφαρμογής",
+    inst_spaeter: "Αργότερα",
+    inst_ios_text: "Έτσι βάζετε την εφαρμογή στην οθόνη Αφετηρίας:",
+    inst_ios_schritte: ["Στο Safari πατήστε κάτω «Κοινοποίηση» (τετράγωνο με βέλος προς τα πάνω).","Επιλέξτε «Προσθήκη στην οθόνη Αφετηρίας» (ίσως χρειαστεί κύλιση προς τα κάτω).","Πάνω δεξιά πατήστε «Προσθήκη»."],
     recht_hinweis: "Τα Impressum και Datenschutz (νομικές πληροφορίες και πολιτική απορρήτου) είναι διαθέσιμα μόνο στα γερμανικά. Νομικά δεσμευτική είναι η γερμανική έκδοση."
   },
   pl: {
@@ -1749,6 +1834,12 @@ const UEBERSETZUNGEN = {
     schicht_namen: { FRUEH: "Poranna", SPAET: "Wieczorna", LANG: "Długa", BUERO: "Biuro" },
     heute: "Dziś", morgen: "Jutro", heute_klammer: " (dziś)", ma_schichten_anzahl: "Zmiany: ",
     sprache_titel: "Język", sprache_waehlen: "Wybierz język", schliessen: "Zamknij",
+    inst_titel: "Zapisz jako aplikację w telefonie",
+    inst_text: "Wtedy otworzysz dostępność jednym dotknięciem ikony „ZiG Minijob” – bez przeglądarki i bez wpisywania adresu.",
+    inst_btn: "Zainstaluj aplikację",
+    inst_spaeter: "Później",
+    inst_ios_text: "Tak dodasz aplikację do ekranu początkowego:",
+    inst_ios_schritte: ["W Safari na dole dotknij „Udostępnij” (kwadrat ze strzałką w górę).","Wybierz „Do ekranu początk.” (może trzeba przewinąć w dół).","W prawym górnym rogu dotknij „Dodaj”."],
     recht_hinweis: "Impressum i Datenschutz (informacje prawne i polityka prywatności) są dostępne tylko po niemiecku. Prawnie wiążąca jest wersja niemiecka."
   }
 };
@@ -1916,6 +2007,7 @@ function loginAufbauen() {
   $("form-admin").onsubmit = (e) => { e.preventDefault(); anmeldenAdmin(); };
 
   pwAendernAufbauen();
+  installKartenZeichnen();
 }
 
 function loginModusSetzen(modus) {
@@ -2611,6 +2703,7 @@ function maStartAufbauen() {
   $("btn-zurueck-planung").onclick = () => maAnsicht("start");
   $("btn-zurueck-verf").onclick    = () => maAnsicht("start");
   $("btn-abmelden").textContent = TEXTE.abmelden;
+  installKartenZeichnen();
   $("btn-abmelden").onclick     = abmelden;
 }
 
@@ -8396,7 +8489,149 @@ function rechtSchliessen() {
   $("recht").classList.add("verborgen");
 }
 
+/* =====================================================================
+   APP INSTALLIEREN (PWA): Android-Knopf, iPhone-Anleitung, Service Worker
+   Der Worker (sw.js) cacht nur App-Dateien der eigenen Adresse, nie Daten.
+===================================================================== */
+const INST_SPAETER_SCHLUESSEL = "fedex_inst_spaeter";
+const INST_PAUSE_MS = 14 * 24 * 60 * 60 * 1000;   // "Später" blendet die Karte 14 Tage aus
+let installAngebot = null;                         // beforeinstallprompt (Android/Chrome)
+let neueVersionBereit = false;
+
+function appInstalliert() {
+  try {
+    if (window.navigator.standalone === true) return true;                  // iPhone
+    return !!(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+  } catch (e) { return false; }
+}
+
+function istIos() {
+  const ua = navigator.userAgent || "";
+  return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
+function installPausiert() {
+  try {
+    const t = Number(localStorage.getItem(INST_SPAETER_SCHLUESSEL));
+    return t > 0 && Date.now() - t < INST_PAUSE_MS;
+  } catch (e) { return false; }
+}
+
+// "android" = Installieren-Knopf, "ios" = Anleitung, null = nichts zeigen
+function installArt() {
+  if (appInstalliert() || installPausiert()) return null;
+  if (installAngebot) return "android";
+  if (istIos()) return "ios";
+  return null;
+}
+
+function installKartenZeichnen() {
+  const art = installArt();
+  ["inst-login", "inst-ma"].forEach((id) => {
+    const box = $(id);
+    if (!box) return;
+    box.textContent = "";
+    if (!art) { verbirg(box); return; }
+    box.className = "inst-karte";
+    const titel = document.createElement("h3");
+    titel.textContent = TEXTE.inst_titel;
+    box.appendChild(titel);
+    const text = document.createElement("p");
+    text.textContent = art === "android" ? TEXTE.inst_text : TEXTE.inst_ios_text;
+    box.appendChild(text);
+    if (art === "ios") {
+      const liste = document.createElement("ol");
+      (TEXTE.inst_ios_schritte || []).forEach((s) => {
+        const li = document.createElement("li");
+        li.textContent = s;
+        liste.appendChild(li);
+      });
+      box.appendChild(liste);
+    }
+    const reihe = document.createElement("div");
+    reihe.className = "inst-knoepfe";
+    if (art === "android") {
+      const ja = document.createElement("button");
+      ja.type = "button";
+      ja.className = "inst-ja";
+      ja.textContent = TEXTE.inst_btn;
+      ja.onclick = installStarten;
+      reihe.appendChild(ja);
+    }
+    const spaeter = document.createElement("button");
+    spaeter.type = "button";
+    spaeter.className = "inst-spaeter";
+    spaeter.textContent = TEXTE.inst_spaeter;
+    spaeter.onclick = () => {
+      try { localStorage.setItem(INST_SPAETER_SCHLUESSEL, String(Date.now())); } catch (e) { /* ohne Speicher: nur jetzt ausblenden */ }
+      ["inst-login", "inst-ma"].forEach((x) => { if ($(x)) verbirg($(x)); });
+    };
+    reihe.appendChild(spaeter);
+    box.appendChild(reihe);
+    zeige(box);
+  });
+}
+
+async function installStarten() {
+  const angebot = installAngebot;
+  if (!angebot) return;
+  installAngebot = null;                 // das Ereignis darf nur einmal benutzt werden
+  try {
+    angebot.prompt();
+    await angebot.userChoice;
+  } catch (e) { /* Browser hat abgelehnt: Karte verschwindet */ }
+  installKartenZeichnen();
+}
+
+// Laedt eine neue App-Version nur auf Seiten ohne ungesicherte Eingaben neu (Anmeldung leer, Mitarbeiter-Start).
+function neuLadenWennSicher() {
+  if (!neueVersionBereit || document.visibilityState === "hidden") return;
+  const login = !$("screen-login").classList.contains("verborgen") &&
+    ["pn-eingabe", "pw-eingabe", "mail-eingabe", "apw-eingabe"].every((id) => !$(id).value);
+  const maStart = !$("screen-ma").classList.contains("verborgen") && ma.ansicht === "start" &&
+    $("boerse-dialog").classList.contains("verborgen");
+  if (login || maStart) {
+    neueVersionBereit = false;
+    location.reload();
+  }
+}
+
+function serviceWorkerAnmelden() {
+  if (!("serviceWorker" in navigator) || !window.isSecureContext) return;
+  const hatteSteuerung = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hatteSteuerung) return;         // allererste Installation: Seite ist schon aktuell
+    neueVersionBereit = true;
+    neuLadenWennSicher();
+  });
+  navigator.serviceWorker.register("sw.js", { scope: "./" }).then((reg) => {
+    let zuletzt = Date.now();
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - zuletzt > 10 * 60 * 1000) {   // App wieder geoeffnet: hoechstens alle 10 Min. nach neuer Version fragen
+        zuletzt = Date.now();
+        reg.update().catch(() => {});
+      }
+      neuLadenWennSicher();
+    });
+  }).catch(() => { /* ohne Worker laeuft die App wie bisher */ });
+}
+
+function appInstallVorbereiten() {
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();                  // eigener Knopf statt Browser-Leiste
+    installAngebot = e;
+    installKartenZeichnen();
+  });
+  window.addEventListener("appinstalled", () => {
+    installAngebot = null;
+    installKartenZeichnen();
+  });
+  serviceWorkerAnmelden();
+}
+
 (async function start() {
+  appInstallVorbereiten();
   fussAufbauen();
   sprachSetzen(gemerkteSprache(), false);   // baut Marke, Login und Fuss in der gemerkten Sprache auf (Standard: Deutsch)
 

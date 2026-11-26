@@ -312,9 +312,12 @@ function indexBauen() {
 }
 indexBauen();
 const LIVE = { "/index.html": indexBauen };
-["tresor.js", "planung-solver.js", "dispo-export.js", "minijob.js", "schichtboerse.js"].forEach((f) => { LIVE["/" + f] = () => fs.readFileSync(path.join(root, f), "utf8"); });
+["tresor.js", "planung-solver.js", "dispo-export.js", "minijob.js", "schichtboerse.js", "sw.js", "manifest.webmanifest"].forEach((f) => { LIVE["/" + f] = () => fs.readFileSync(path.join(root, f), "utf8"); });
+// App-Symbole (PWA) frisch aus dem Projekt
+fs.readdirSync(path.join(root, "icons")).forEach((f) => { LIVE["/icons/" + f] = () => fs.readFileSync(path.join(root, "icons", f)); });
 
-const typen = { ".html": "text/html;charset=utf-8", ".js": "text/javascript", ".xlsx": "application/octet-stream" };
+const typen = { ".html": "text/html;charset=utf-8", ".js": "text/javascript", ".xlsx": "application/octet-stream",
+  ".webmanifest": "application/manifest+json", ".png": "image/png" };
 http.createServer((q, r) => {
   const rel = q.url.split("?")[0].replace(/^\/$/, "/index.html");
   const f = path.join(ziel, path.normalize(rel).replace(/^(\.\.[\\/])+/, ""));
