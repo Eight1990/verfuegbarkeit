@@ -63,12 +63,16 @@ pruefe("SW: kein Vorab-Cache (addAll) von Dateien", !/addAll\s*\(/.test(swText))
 pruefe("SW: kennt kein Supabase", !/supabase/i.test(swText.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")));
 
 // Worker echt im nachgebauten Browser laufen lassen: fetch-Ereignisse fuer Supabase duerfen nicht beantwortet werden.
+const swSpur = { gezeigt: null, geoeffnet: null, nachricht: null, fenster: [] };
 function workerLaden() {
   const handler = {};
   const kontext = {
     self: { location: { origin: URSPRUNG, href: URSPRUNG + "/verfuegbarkeit/sw.js" },
-            registration: { scope: URSPRUNG + "/verfuegbarkeit/" },
-            addEventListener: (n, f) => { handler[n] = f; }, skipWaiting: () => {}, clients: { claim: () => Promise.resolve() } },
+            registration: { scope: URSPRUNG + "/verfuegbarkeit/",
+                            showNotification: (t, o) => { swSpur.gezeigt = [t, o]; return Promise.resolve(); } },
+            addEventListener: (n, f) => { handler[n] = f; }, skipWaiting: () => {},
+            clients: { claim: () => Promise.resolve(), matchAll: () => Promise.resolve(swSpur.fenster),
+                       openWindow: (u) => { swSpur.geoeffnet = u; return Promise.resolve(); } } },
     caches: { keys: () => Promise.resolve([]), open: () => Promise.resolve({ put: () => Promise.resolve(), match: () => Promise.resolve(undefined) }) },
     fetch: () => Promise.resolve({ ok: true, type: "basic", clone() { return this; } }),
     Request: function (u) { this.url = typeof u === "string" ? u : u.url; },
@@ -87,12 +91,31 @@ pruefe("SW echt: Supabase-Anfrage bleibt unberuehrt", !beantwortet("GET", "https
 pruefe("SW echt: index.html wird bedient", beantwortet("GET", URSPRUNG + "/verfuegbarkeit/index.html", "navigate"));
 pruefe("SW echt: install/activate/fetch angemeldet", typeof h.install === "function" && typeof h.activate === "function");
 
+// ---------- 3b. Push im Service Worker (Stufe 2) ----------
+const SC = URSPRUNG + "/verfuegbarkeit/";
+pruefe("SW Push: Ziel verf -> ?ziel=verf", sw.zielAdresse("verf", SC) === SC + "?ziel=verf");
+pruefe("SW Push: Ziel boerse -> ?ziel=boerse", sw.zielAdresse("boerse", SC) === SC + "?ziel=boerse");
+pruefe("SW Push: fremdes Ziel -> Startseite", sw.zielAdresse("https://boese.example/x", SC) === SC && sw.zielAdresse("start", SC) === SC);
+const anz = sw.anzeigeAus({ t: "Schicht frei", b: "Spätschicht am Mittwoch", z: "boerse", tag: "boerse-1" });
+pruefe("SW Push: Anzeige mit Icon, Badge und Ziel", anz.titel === "Schicht frei" && anz.optionen.icon === "icons/icon-192.png" &&
+  anz.optionen.badge === "icons/badge-96.png" && anz.optionen.data.ziel === "boerse" && anz.optionen.tag === "boerse-1");
+pruefe("SW Push: kaputte Nachricht -> Standardtitel, Ziel Start", sw.anzeigeAus(null).titel === "ZiG Minijob" && sw.anzeigeAus({ z: "x" }).optionen.data.ziel === "start");
+pruefe("SW Push: Badge-Symbol vorhanden (96x96)", pngGroesse(path.join(root, "icons", "badge-96.png")) === "96x96");
+pruefe("SW echt: push/notificationclick angemeldet", typeof h.push === "function" && typeof h.notificationclick === "function");
+h.push({ data: { json: () => ({ t: "Verfügbarkeit abgeben", b: "Für KW 49 …", z: "verf", tag: "erinnerung-x" }) }, waitUntil: () => {} });
+pruefe("SW echt: Push zeigt Nachricht", swSpur.gezeigt && swSpur.gezeigt[0] === "Verfügbarkeit abgeben" && swSpur.gezeigt[1].data.ziel === "verf");
+h.push({ data: { json: () => { throw new Error("kein JSON"); } }, waitUntil: () => {} });
+pruefe("SW echt: unlesbare Nachricht -> Standardtitel", swSpur.gezeigt[0] === "ZiG Minijob");
+const klickWarten = [];
+h.notificationclick({ notification: { data: { ziel: "verf" }, close: () => {} }, waitUntil: (p) => klickWarten.push(p) });
+const offenesFenster = { url: SC + "index.html", postMessage: (m) => { swSpur.nachricht = m; }, focus: () => Promise.resolve() };
+
 // ---------- 4. Texte in 12 Sprachen ----------
 const tStart = html.indexOf("const TEXTE_DE = {");
 const tEnde = html.indexOf("const SPRACHEN");
 const tKtx = {};
 vm.runInNewContext(html.slice(tStart, tEnde) + "\nthis.DE = TEXTE_DE; this.UE = UEBERSETZUNGEN;", tKtx);
-const SCHL = ["inst_titel", "inst_text", "inst_btn", "inst_spaeter", "inst_ios_text", "inst_ios_schritte"];
+const SCHL = ["inst_titel", "inst_text", "inst_btn", "inst_spaeter", "inst_ios_text", "inst_ios_schritte", "inst_ios_andere_schritt1", "inst_ios_safari_tipp"];
 const sprachen = ["de"].concat(Object.keys(tKtx.UE));
 pruefe("12 Sprachen vorhanden", sprachen.length === 12, sprachen);
 for (const code of sprachen) {
@@ -146,6 +169,22 @@ const ol = n.dom["inst-ma"].kinder.find((k) => k.id === "ol");
 pruefe("iPhone: drei Schritte als Liste", ol && ol.kinder.length === 3);
 pruefe("iPhone: kein Installieren-Knopf (gibt es dort nicht)", !JSON.stringify(n.dom["inst-ma"].kinder.map((k) => k.kinder.map((x) => x.className || ""))).includes("inst-ja"));
 
+const CHROME_IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1";
+n = nachbau({ ua: CHROME_IPHONE });
+n.api.installKartenZeichnen();
+pruefe("Chrome auf iPhone: eigene Anleitung", n.api.installArt() === "ios-andere" && !n.dom["inst-ma"].classList.contains("verborgen"));
+const olC = n.dom["inst-ma"].kinder.find((k) => k.id === "ol");
+pruefe("Chrome auf iPhone: Schritt 1 = Teilen-Symbol oben rechts, nicht 'unten in Safari'",
+  olC && olC.kinder.length === 3 && olC.kinder[0].textContent === tKtx.DE.inst_ios_andere_schritt1 && !/Unten in Safari/.test(olC.kinder[0].textContent));
+pruefe("Chrome auf iPhone: Hinweis 'in Safari öffnen'", n.dom["inst-ma"].kinder.some((k) => k.textContent === tKtx.DE.inst_ios_safari_tipp));
+n = nachbau({ ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/133.0 Mobile/15E148 Safari/605.1.15" });
+pruefe("Firefox auf iPhone: eigene Anleitung", n.api.installArt() === "ios-andere");
+n = nachbau({ ua: IPHONE });
+n.api.installKartenZeichnen();
+pruefe("Safari auf iPhone: kein Safari-Hinweis", !n.dom["inst-ma"].kinder.some((k) => k.textContent === tKtx.DE.inst_ios_safari_tipp));
+n = nachbau({ ua: CHROME_IPHONE, standalone: true });
+pruefe("Chrome auf iPhone installiert: keine Karte", n.api.installArt() === null);
+
 n = nachbau({ ua: IPHONE, standalone: true });
 n.api.installKartenZeichnen();
 pruefe("iPhone installiert: keine Karte", n.api.installArt() === null && n.dom["inst-ma"].classList.contains("verborgen"));
@@ -161,7 +200,16 @@ pruefe("Android mit Angebot: Knopf-Karte", n.api.installArt() === "android" && v
 const reihe = n.dom["inst-login"].kinder.find((k) => k.klassen.has("inst-knoepfe"));
 const jaKnopf = reihe.kinder.find((k) => k.klassen.has("inst-ja"));
 pruefe("Android: Knopf heisst 'App installieren'", jaKnopf && jaKnopf.textContent === "App installieren");
-jaKnopf.onclick().then(() => {
+jaKnopf.onclick().then(() => Promise.all(klickWarten)).then(async () => {
+  pruefe("SW echt: Antippen bei geschlossener App oeffnet ?ziel=verf", swSpur.geoeffnet === SC + "?ziel=verf", swSpur.geoeffnet);
+  swSpur.fenster = [offenesFenster];
+  swSpur.geoeffnet = null;
+  const w2 = [];
+  h.notificationclick({ notification: { data: { ziel: "boerse" }, close: () => {} }, waitUntil: (p) => w2.push(p) });
+  await Promise.all(w2);
+  pruefe("SW echt: Antippen bei offener App meldet Ziel, oeffnet kein neues Fenster",
+    swSpur.nachricht && swSpur.nachricht.art === "ziel" && swSpur.nachricht.ziel === "boerse" && swSpur.geoeffnet === null, swSpur);
+
   pruefe("Android: Tippen oeffnet den Browser-Dialog genau einmal", prompt === 1);
   pruefe("Android: danach keine Karte mehr", n.api.installArt() === null);
 

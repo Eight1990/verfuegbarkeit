@@ -746,6 +746,7 @@
     <div id="ma-start">
       <div id="boerse-ma" aria-live="polite"></div>
       <div id="inst-ma" class="verborgen" aria-live="polite"></div>
+      <div id="push-ma" class="verborgen" aria-live="polite"></div>
       <button type="button" class="start-knopf" id="btn-start-planung">
         <span class="start-titel" id="start-planung-titel"></span>
         <span class="start-info" id="start-planung-info"></span>
@@ -1062,6 +1063,14 @@ const TEXTE_DE = {
   inst_ios_schritte:     ["Unten in Safari auf „Teilen“ tippen (Quadrat mit Pfeil nach oben).","„Zum Home-Bildschirm“ wählen (eventuell nach unten wischen).","Oben rechts auf „Hinzufügen“ tippen."],
   inst_ios_andere_schritt1: "Auf das Teilen-Symbol tippen (oben rechts in der Adressleiste oder im Menü ⋯).",
   inst_ios_safari_tipp:  "Klappt es nicht? Öffnen Sie die Seite in Safari und versuchen Sie es dort.",
+  push_titel:            "Benachrichtigungen",
+  push_text:             "Die App erinnert Sie vor der Abgabefrist und meldet freie Schichten aus der Schichtbörse.",
+  push_btn:              "Benachrichtigungen aktivieren",
+  push_an:               "🔔 Benachrichtigungen sind auf diesem Handy an.",
+  push_aus:              "Ausschalten",
+  push_blockiert:        "Benachrichtigungen sind für diese App blockiert. Sie können sie in den Einstellungen Ihres Handys wieder erlauben.",
+  push_ios:              "Auf dem iPhone gibt es Benachrichtigungen nur in der installierten App. Legen Sie die App zuerst auf den Home-Bildschirm und öffnen Sie sie dort.",
+  push_fehler:           "Das hat nicht geklappt. Bitte später noch einmal versuchen.",
   recht_hinweis:         "",
 
   // Kopfzeile und Seitentitel
@@ -1314,6 +1323,14 @@ const UEBERSETZUNGEN = {
     inst_ios_schritte: ["In Safari, tap “Share” at the bottom (square with an arrow pointing up).","Choose “Add to Home Screen” (you may need to scroll down).","Tap “Add” at the top right."],
     inst_ios_andere_schritt1: "Tap the Share icon (top right in the address bar or in the ⋯ menu).",
     inst_ios_safari_tipp: "Not working? Open the page in Safari and try there.",
+    push_titel: "Notifications",
+    push_text: "The app reminds you before the deadline and tells you about free shifts in the shift exchange.",
+    push_btn: "Turn on notifications",
+    push_an: "🔔 Notifications are on for this phone.",
+    push_aus: "Turn off",
+    push_blockiert: "Notifications are blocked for this app. You can allow them again in your phone settings.",
+    push_ios: "On iPhone, notifications only work in the installed app. First add the app to your Home Screen and open it from there.",
+    push_fehler: "That did not work. Please try again later.",
     recht_hinweis: "Impressum and Datenschutz (legal notice and privacy policy) are only available in German. The German version is the legally binding one."
   },
   uk: {
@@ -1369,6 +1386,14 @@ const UEBERSETZUNGEN = {
     inst_ios_schritte: ["У Safari внизу торкніться «Поширити» (квадрат зі стрілкою вгору).","Виберіть «На початковий екран» (можливо, треба прокрутити вниз).","Угорі праворуч торкніться «Додати»."],
     inst_ios_andere_schritt1: "Торкніться значка «Поширити» (угорі праворуч в адресному рядку або в меню ⋯).",
     inst_ios_safari_tipp: "Не виходить? Відкрийте сторінку в Safari і спробуйте там.",
+    push_titel: "Сповіщення",
+    push_text: "Застосунок нагадає вам перед кінцевим терміном і повідомить про вільні зміни на біржі змін.",
+    push_btn: "Увімкнути сповіщення",
+    push_an: "🔔 Сповіщення на цьому телефоні увімкнено.",
+    push_aus: "Вимкнути",
+    push_blockiert: "Сповіщення для цього застосунку заблоковано. Ви можете знову дозволити їх у налаштуваннях телефона.",
+    push_ios: "На iPhone сповіщення працюють лише у встановленому застосунку. Спершу додайте застосунок на початковий екран і відкрийте його звідти.",
+    push_fehler: "Не вдалося. Спробуйте, будь ласка, пізніше.",
     recht_hinweis: "Impressum і Datenschutz (вихідні дані та політика конфіденційності) доступні лише німецькою. Юридично обов’язковою є німецька версія."
   },
   tr: {
@@ -1424,6 +1449,14 @@ const UEBERSETZUNGEN = {
     inst_ios_schritte: ["Safari’de alttaki “Paylaş” düğmesine dokunun (yukarı oklu kare).","“Ana Ekrana Ekle”yi seçin (gerekirse aşağı kaydırın).","Sağ üstteki “Ekle”ye dokunun."],
     inst_ios_andere_schritt1: "Paylaş simgesine dokunun (adres çubuğunda sağ üstte veya ⋯ menüsünde).",
     inst_ios_safari_tipp: "Olmuyor mu? Sayfayı Safari’de açın ve orada deneyin.",
+    push_titel: "Bildirimler",
+    push_text: "Uygulama son tarihten önce size hatırlatır ve vardiya borsasındaki boş vardiyaları bildirir.",
+    push_btn: "Bildirimleri aç",
+    push_an: "🔔 Bu telefonda bildirimler açık.",
+    push_aus: "Kapat",
+    push_blockiert: "Bu uygulama için bildirimler engellendi. Telefonunuzun ayarlarından yeniden izin verebilirsiniz.",
+    push_ios: "iPhone’da bildirimler yalnızca yüklenmiş uygulamada çalışır. Önce uygulamayı ana ekrana ekleyin ve oradan açın.",
+    push_fehler: "Olmadı. Lütfen daha sonra tekrar deneyin.",
     recht_hinweis: "Impressum ve Datenschutz (yasal bilgiler ve gizlilik politikası) yalnızca Almanca olarak mevcuttur. Hukuken geçerli olan Almanca sürümdür."
   },
   bs: {
@@ -1479,6 +1512,14 @@ const UEBERSETZUNGEN = {
     inst_ios_schritte: ["U Safariju dolje dodirnite „Dijeli“ (kvadrat sa strelicom prema gore).","Odaberite „Dodaj na početni zaslon“ (po potrebi pomaknite prema dolje).","Gore desno dodirnite „Dodaj“."],
     inst_ios_andere_schritt1: "Dodirnite ikonu za dijeljenje (gore desno u adresnoj traci ili u meniju ⋯).",
     inst_ios_safari_tipp: "Ne uspijeva? Otvorite stranicu u Safariju i pokušajte tamo.",
+    push_titel: "Obavještenja",
+    push_text: "Aplikacija vas podsjeća prije roka i javlja slobodne smjene na berzi smjena.",
+    push_btn: "Uključi obavještenja",
+    push_an: "🔔 Obavještenja su uključena na ovom telefonu.",
+    push_aus: "Isključi",
+    push_blockiert: "Obavještenja su blokirana za ovu aplikaciju. Možete ih ponovo dozvoliti u postavkama telefona.",
+    push_ios: "Na iPhoneu obavještenja rade samo u instaliranoj aplikaciji. Prvo dodajte aplikaciju na početni ekran i otvorite je odatle.",
+    push_fehler: "Nije uspjelo. Pokušajte ponovo kasnije.",
     recht_hinweis: "Impressum i Datenschutz (pravne informacije i politika privatnosti) dostupni su samo na njemačkom jeziku. Pravno obavezujuća je njemačka verzija."
   },
   hr: {
@@ -1534,6 +1575,14 @@ const UEBERSETZUNGEN = {
     inst_ios_schritte: ["U Safariju dolje dodirnite „Dijeli“ (kvadrat sa strelicom prema gore).","Odaberite „Dodaj na početni zaslon“ (po potrebi pomaknite prema dolje).","Gore desno dodirnite „Dodaj“."],
     inst_ios_andere_schritt1: "Dodirnite ikonu za dijeljenje (gore desno u adresnoj traci ili u izborniku ⋯).",
     inst_ios_safari_tipp: "Ne uspijeva? Otvorite stranicu u Safariju i pokušajte tamo.",
+    push_titel: "Obavijesti",
+    push_text: "Aplikacija vas podsjeća prije roka i javlja slobodne smjene na burzi smjena.",
+    push_btn: "Uključi obavijesti",
+    push_an: "🔔 Obavijesti su uključene na ovom mobitelu.",
+    push_aus: "Isključi",
+    push_blockiert: "Obavijesti su blokirane za ovu aplikaciju. Možete ih ponovno dopustiti u postavkama mobitela.",
+    push_ios: "Na iPhoneu obavijesti rade samo u instaliranoj aplikaciji. Najprije dodajte aplikaciju na početni zaslon i otvorite je odande.",
+    push_fehler: "Nije uspjelo. Pokušajte ponovno kasnije.",
     recht_hinweis: "Impressum i Datenschutz (pravne informacije i politika privatnosti) dostupni su samo na njemačkom jeziku. Pravno obvezujuća je njemačka verzija."
   },
   sr: {
@@ -1589,6 +1638,14 @@ const UEBERSETZUNGEN = {
     inst_ios_schritte: ["U Safariju dole dodirnite „Deli“ (kvadrat sa strelicom nagore).","Izaberite „Dodaj na početni ekran“ (po potrebi pomerite nadole).","Gore desno dodirnite „Dodaj“."],
     inst_ios_andere_schritt1: "Dodirnite ikonu za deljenje (gore desno u traci za adresu ili u meniju ⋯).",
     inst_ios_safari_tipp: "Ne uspeva? Otvorite stranicu u Safariju i pokušajte tamo.",
+    push_titel: "Obaveštenja",
+    push_text: "Aplikacija vas podseća pre roka i javlja slobodne smene na berzi smena.",
+    push_btn: "Uključi obaveštenja",
+    push_an: "🔔 Obaveštenja su uključena na ovom telefonu.",
+    push_aus: "Isključi",
+    push_blockiert: "Obaveštenja su blokirana za ovu aplikaciju. Možete ih ponovo dozvoliti u podešavanjima telefona.",
+    push_ios: "Na iPhoneu obaveštenja rade samo u instaliranoj aplikaciji. Prvo dodajte aplikaciju na početni ekran i otvorite je odatle.",
+    push_fehler: "Nije uspelo. Pokušajte ponovo kasnije.",
     recht_hinweis: "Impressum i Datenschutz (pravne informacije i politika privatnosti) dostupni su samo na nemačkom jeziku. Pravno obavezujuća je nemačka verzija."
   },
   hu: {
@@ -1644,6 +1701,14 @@ const UEBERSETZUNGEN = {
     inst_ios_schritte: ["A Safariban alul koppintson a „Megosztás” gombra (négyzet felfelé mutató nyíllal).","Válassza a „Főképernyőhöz adás” lehetőséget (lehet, hogy lejjebb kell görgetni).","Jobb felül koppintson a „Hozzáadás” gombra."],
     inst_ios_andere_schritt1: "Koppintson a Megosztás ikonra (a címsorban jobb felül vagy a ⋯ menüben).",
     inst_ios_safari_tipp: "Nem sikerül? Nyissa meg az oldalt a Safariban, és próbálja ott.",
+    push_titel: "Értesítések",
+    push_text: "Az alkalmazás a határidő előtt emlékezteti, és jelzi a műszakbörze szabad műszakjait.",
+    push_btn: "Értesítések bekapcsolása",
+    push_an: "🔔 Az értesítések be vannak kapcsolva ezen a telefonon.",
+    push_aus: "Kikapcsolás",
+    push_blockiert: "Az értesítések le vannak tiltva ennél az alkalmazásnál. A telefon beállításaiban újra engedélyezheti őket.",
+    push_ios: "iPhone-on az értesítések csak a telepített alkalmazásban működnek. Először tegye az alkalmazást a Főképernyőre, és onnan nyissa meg.",
+    push_fehler: "Nem sikerült. Kérjük, próbálja újra később.",
     recht_hinweis: "Az Impressum és a Datenschutz (jogi közlemény és adatvédelmi nyilatkozat) csak németül érhető el. Jogilag a német változat a kötelező."
   },
   ro: {
@@ -1699,6 +1764,14 @@ const UEBERSETZUNGEN = {
     inst_ios_schritte: ["În Safari, jos, atingeți „Partajează” (pătrat cu săgeată în sus).","Alegeți „Adaugă pe ecranul principal” (poate trebuie să derulați în jos).","Sus în dreapta atingeți „Adaugă”."],
     inst_ios_andere_schritt1: "Atingeți pictograma Partajare (sus în dreapta în bara de adrese sau în meniul ⋯).",
     inst_ios_safari_tipp: "Nu merge? Deschideți pagina în Safari și încercați acolo.",
+    push_titel: "Notificări",
+    push_text: "Aplicația vă amintește înainte de termen și vă anunță turele libere din bursa de ture.",
+    push_btn: "Activează notificările",
+    push_an: "🔔 Notificările sunt active pe acest telefon.",
+    push_aus: "Dezactivează",
+    push_blockiert: "Notificările sunt blocate pentru această aplicație. Le puteți permite din nou în setările telefonului.",
+    push_ios: "Pe iPhone, notificările funcționează doar în aplicația instalată. Adăugați mai întâi aplicația pe ecranul principal și deschideți-o de acolo.",
+    push_fehler: "Nu a funcționat. Vă rugăm să încercați din nou mai târziu.",
     recht_hinweis: "Impressum și Datenschutz (mențiuni legale și politica de confidențialitate) sunt disponibile doar în limba germană. Versiunea germană este cea obligatorie din punct de vedere juridic."
   },
   es: {
@@ -1754,6 +1827,14 @@ const UEBERSETZUNGEN = {
     inst_ios_schritte: ["En Safari, toque «Compartir» abajo (cuadrado con flecha hacia arriba).","Elija «Añadir a pantalla de inicio» (quizá tenga que desplazarse hacia abajo).","Arriba a la derecha toque «Añadir»."],
     inst_ios_andere_schritt1: "Toque el icono de compartir (arriba a la derecha en la barra de direcciones o en el menú ⋯).",
     inst_ios_safari_tipp: "¿No funciona? Abra la página en Safari e inténtelo allí.",
+    push_titel: "Notificaciones",
+    push_text: "La app le recuerda antes del plazo y le avisa de turnos libres en la bolsa de turnos.",
+    push_btn: "Activar notificaciones",
+    push_an: "🔔 Las notificaciones están activadas en este móvil.",
+    push_aus: "Desactivar",
+    push_blockiert: "Las notificaciones están bloqueadas para esta app. Puede volver a permitirlas en los ajustes del móvil.",
+    push_ios: "En iPhone, las notificaciones solo funcionan en la app instalada. Primero añada la app a la pantalla de inicio y ábrala desde allí.",
+    push_fehler: "No ha funcionado. Inténtelo de nuevo más tarde.",
     recht_hinweis: "Impressum y Datenschutz (aviso legal y política de privacidad) solo están disponibles en alemán. La versión jurídicamente vinculante es la alemana."
   },
   el: {
@@ -1809,6 +1890,14 @@ const UEBERSETZUNGEN = {
     inst_ios_schritte: ["Στο Safari πατήστε κάτω «Κοινοποίηση» (τετράγωνο με βέλος προς τα πάνω).","Επιλέξτε «Προσθήκη στην οθόνη Αφετηρίας» (ίσως χρειαστεί κύλιση προς τα κάτω).","Πάνω δεξιά πατήστε «Προσθήκη»."],
     inst_ios_andere_schritt1: "Πατήστε το εικονίδιο κοινοποίησης (πάνω δεξιά στη γραμμή διευθύνσεων ή στο μενού ⋯).",
     inst_ios_safari_tipp: "Δεν λειτουργεί; Ανοίξτε τη σελίδα στο Safari και δοκιμάστε εκεί.",
+    push_titel: "Ειδοποιήσεις",
+    push_text: "Η εφαρμογή σας υπενθυμίζει πριν από την προθεσμία και σας ενημερώνει για ελεύθερες βάρδιες στο χρηματιστήριο βαρδιών.",
+    push_btn: "Ενεργοποίηση ειδοποιήσεων",
+    push_an: "🔔 Οι ειδοποιήσεις είναι ενεργές σε αυτό το κινητό.",
+    push_aus: "Απενεργοποίηση",
+    push_blockiert: "Οι ειδοποιήσεις έχουν αποκλειστεί για αυτή την εφαρμογή. Μπορείτε να τις επιτρέψετε ξανά στις ρυθμίσεις του κινητού.",
+    push_ios: "Στο iPhone οι ειδοποιήσεις λειτουργούν μόνο στην εγκατεστημένη εφαρμογή. Προσθέστε πρώτα την εφαρμογή στην οθόνη Αφετηρίας και ανοίξτε τη από εκεί.",
+    push_fehler: "Δεν πέτυχε. Δοκιμάστε ξανά αργότερα.",
     recht_hinweis: "Τα Impressum και Datenschutz (νομικές πληροφορίες και πολιτική απορρήτου) είναι διαθέσιμα μόνο στα γερμανικά. Νομικά δεσμευτική είναι η γερμανική έκδοση."
   },
   pl: {
@@ -1864,6 +1953,14 @@ const UEBERSETZUNGEN = {
     inst_ios_schritte: ["W Safari na dole dotknij „Udostępnij” (kwadrat ze strzałką w górę).","Wybierz „Do ekranu początk.” (może trzeba przewinąć w dół).","W prawym górnym rogu dotknij „Dodaj”."],
     inst_ios_andere_schritt1: "Dotknij ikony udostępniania (w prawym górnym rogu paska adresu lub w menu ⋯).",
     inst_ios_safari_tipp: "Nie działa? Otwórz stronę w Safari i spróbuj tam.",
+    push_titel: "Powiadomienia",
+    push_text: "Aplikacja przypomni Ci przed terminem i poinformuje o wolnych zmianach na giełdzie zmian.",
+    push_btn: "Włącz powiadomienia",
+    push_an: "🔔 Powiadomienia są włączone na tym telefonie.",
+    push_aus: "Wyłącz",
+    push_blockiert: "Powiadomienia są zablokowane dla tej aplikacji. Możesz je ponownie zezwolić w ustawieniach telefonu.",
+    push_ios: "Na iPhonie powiadomienia działają tylko w zainstalowanej aplikacji. Najpierw dodaj aplikację do ekranu początkowego i otwórz ją stamtąd.",
+    push_fehler: "Nie udało się. Spróbuj ponownie później.",
     recht_hinweis: "Impressum i Datenschutz (informacje prawne i polityka prywatności) są dostępne tylko po niemiecku. Prawnie wiążąca jest wersja niemiecka."
   }
 };
@@ -2226,6 +2323,7 @@ async function weiterNachAnmeldung() {
   maStartAufbauen();
   maAnsicht("start");
   await Promise.all([wocheLaden(), planungDatenLaden(), boerseMaLaden()]);
+  pushZielAusAdresse();   // Nachricht angetippt: passende Ansicht oeffnen
 }
 
 function zeigeLogin() {
@@ -2728,6 +2826,7 @@ function maStartAufbauen() {
   $("btn-zurueck-verf").onclick    = () => maAnsicht("start");
   $("btn-abmelden").textContent = TEXTE.abmelden;
   installKartenZeichnen();
+  pushKarteZeichnen();
   $("btn-abmelden").onclick     = abmelden;
 }
 
@@ -3395,17 +3494,17 @@ function tresorMinijob() {
    adminZeichnen setzen, weil adminZeichnen sie zuerst loescht.
 ===================================================================== */
 const WOCHEN_ANSICHTEN = new Set(["start", "woche", "zeiten", "export", "boerse"]);
-const MEHR_ANSICHTEN = new Set(["zeiten", "vorlage", "dispo", "export", "tresor"]);
+const MEHR_ANSICHTEN = new Set(["zeiten", "vorlage", "dispo", "export", "tresor", "push"]);
 const ANSICHT_TITEL = {
   woche: "Wochenplanung", mitarbeiter: "Mitarbeiter", mehr: "Einstellungen", zeiten: "Zeiten und Frist",
   vorlage: "Dispo-Vorlage", dispo: "Fertige Dispo einlesen", export: "Verfügbarkeiten exportieren", tresor: "Tresor",
-  nachfrist: "Abgabe für eine Person öffnen", boerse: "Schichtbörse"
+  nachfrist: "Abgabe für eine Person öffnen", boerse: "Schichtbörse", push: "Benachrichtigungen (Push)"
 };
 // Funktionsdeklarationen sind gehoisted, deshalb darf die Zuordnung hier oben stehen.
 const ADMIN_ANSICHTEN = {
   start: adminStart, woche: adminWoche, mitarbeiter: adminMitarbeiter, mehr: adminMehr,
   zeiten: adminZeiten, vorlage: adminVorlage, dispo: adminPlanung, export: adminExport, tresor: adminTresor,
-  nachfrist: adminNachfrist, boerse: adminBoerse
+  nachfrist: adminNachfrist, boerse: adminBoerse, push: adminPush
 };
 
 function adminAnsicht(id) {
@@ -3902,6 +4001,12 @@ function startSystemFuellen(box, st) {
     zeile("neutral", n + " aktive Mitarbeiter", tresor.zustand === "gesperrt" ? "Namen erst bei offenem Tresor sichtbar" : "Namen: noch kein Tresor", null);
   }
 
+  // Push (Migration 0017)
+  if (n && admin.pushStatus) {
+    const mitPush = st.aktive.filter((pn) => admin.pushStatus.has(pn)).length;
+    zeile(mitPush ? "ok" : "neutral", "Push-Nachrichten", mitPush + " von " + n + " aktiven Mitarbeitern haben Push an", link("Einstellungen", () => adminAnsicht("push")));
+  }
+
   // Stammliste (Dateiname und Datum stehen im Tresor)
   const q = tresor.zustand === "offen" && tresor.inhalt && tresor.inhalt.quelle;
   if (q && q.dateiname) {
@@ -3952,6 +4057,7 @@ function adminMehr(ziel) {
   ziel.appendChild(kv.knopf);
   ziel.appendChild(startKnopf("Fertige Dispo einlesen (Ausnahme)", "Nur wenn die Dispo außerhalb der App geändert wurde", () => adminAnsicht("dispo")).knopf);
   ziel.appendChild(startKnopf("Verfügbarkeiten exportieren (CSV)", "Für Excel oder eine eigene Auswertung", () => adminAnsicht("export")).knopf);
+  ziel.appendChild(startKnopf("Benachrichtigungen (Push)", admin.pushStatus ? "Push an bei " + admin.pushStatus.size + " · Erinnerungszeiten · Test-Push" : "Erinnerungszeiten · Test-Push an mein Gerät", () => adminAnsicht("push")).knopf);
   ziel.appendChild(startKnopf("Tresor", tresorKurz() + (tresor.zustand === "offen" ? " · Passwort ändern, Gerät vergessen" : ""), () => adminAnsicht("tresor")).knopf);
   if (!st) adminStatusLaden().then(() => { if (admin.ansicht === "mehr") adminZeichnen(); }).catch(() => { /* Infos bleiben allgemein */ });
 }
@@ -4436,7 +4542,8 @@ function adminBoerse(ziel) {
       if (error) { ja.disabled = false; nein.disabled = false; adminMeldung("schlecht", "NICHT freigegeben: " + boerseFehlerText(error)); return; }
       panel.remove();
       admin.status = null;
-      adminMeldung("gut", "Freigegeben: sichtbar für " + data.berechtigt + " Personen. Tipp: „Hinweis kopieren“ und in die WhatsApp-Gruppe schicken.");
+      const pushText = await boersePushText(data.id);
+      adminMeldung("gut", "Freigegeben: sichtbar für " + data.berechtigt + " Personen." + pushText + " Tipp: „Hinweis kopieren“ und in die WhatsApp-Gruppe schicken.");
       await laden();
     };
     nachElement.after(panel);
@@ -4781,6 +4888,7 @@ async function adminStarten() {
   } catch (_) { admin.userId = null; }
   await wochenLaden();
   wochenZeileAufbauen();
+  await pushStatusLaden();  // wer hat Push an (fuer Wer fehlt, Mitarbeiter, Systemstatus)
   loeschlaufPruefen();      // warnt, wenn der automatische Loeschlauf Fehler meldet oder ausbleibt
   adminZeichnen();          // Startseite sofort zeigen ("Tresor wird geladen …")
   await tresorStarten();    // Tresor lesen und, wenn das Geraet den Schluessel kennt, still oeffnen
@@ -5565,6 +5673,7 @@ function mitarbeiterVerwaltung(ziel) {
       if (p && (p.einsatz_von || p.einsatz_bis)) teile.push("Einsatz " + (p.einsatz_von ? deDatum(p.einsatz_von) : "…") + " – " + (p.einsatz_bis ? deDatum(p.einsatz_bis) : "…"));
       if (st === "entfernt") teile.push("entfernt");
       if (st === "ohne") teile.push("ohne Zugang");
+      if (st === "aktiv" && admin.pushStatus && admin.pushStatus.has(pn)) teile.push("🔔 Push an");
       info.appendChild(el("span", null, teile.join(" · ")));
       z.appendChild(info);
       const aktionen = el("div", "ma-aktionen");
@@ -7330,7 +7439,16 @@ function abgabenAbschnitt(ziel, d) {
   const fehlend = liste.filter((pn) => !abgegeben.has(pn));
   const dF = el("details", "block");
   dF.appendChild(el("summary", null, "Wer fehlt (" + fehlend.length + ")"));
-  dF.appendChild(el("div", null, fehlend.map(nameOder).sort((a, b) => a.localeCompare(b, "de")).join(", ") || "–"));
+  const namenListe = (l) => l.map(nameOder).sort((a, b) => a.localeCompare(b, "de")).join(", ") || "–";
+  if (admin.pushStatus) {
+    // Push (0017): wer automatisch erinnert wird und wen Max per WhatsApp anschreiben muss
+    const ohnePush = fehlend.filter((pn) => !admin.pushStatus.has(pn));
+    const mitPush = fehlend.filter((pn) => admin.pushStatus.has(pn));
+    dF.appendChild(el("div", null, "Ohne Push – per WhatsApp anschreiben (" + ohnePush.length + "): " + namenListe(ohnePush)));
+    dF.appendChild(el("div", null, "🔔 Mit Push – werden automatisch erinnert (" + mitPush.length + "): " + namenListe(mitPush)));
+  } else {
+    dF.appendChild(el("div", null, namenListe(fehlend)));
+  }
   ziel.appendChild(dF);
   if (admin.werFehltAuf) {
     // Von der Startseite ("Wer fehlt noch?"): Liste aufklappen und hinscrollen
@@ -8665,8 +8783,321 @@ function appInstallVorbereiten() {
   serviceWorkerAnmelden();
 }
 
+/* =====================================================================
+   PUSH-NACHRICHTEN (Stufe 2, Migration 0017, Function push-senden)
+   Abo je Geraet; Empfaenger und Inhalt bestimmt der Server. Ohne
+   oeffentlichen Schluessel bleibt alles ausgeblendet.
+===================================================================== */
+const PUSH_VAPID_OEFFENTLICH = "BDKp5pCczv7ZyuEdQL72PKk7D-YFFqiYhdSgda_2QGCllBCMY7Di892lhPKGeX8gyY13OWiOqYSGQ4qP23Cq-6U";   // oeffentlicher VAPID-Schluessel (darf oeffentlich sein); leer = Push aus
+const PUSH_SPAETER_SCHLUESSEL = "fedex_push_spaeter";
+const PUSH_ZIELE = ["start", "verf", "boerse", "planung"];
+let pushGemeldeteSprache = null;    // Abo in dieser Sitzung mit dieser Sprache an die Datenbank gemeldet
+
+function pushMoeglich() {
+  return !!PUSH_VAPID_OEFFENTLICH && window.isSecureContext && "serviceWorker" in navigator &&
+         "PushManager" in window && "Notification" in window;
+}
+
+function pushSchluesselBytes(b64u) {
+  const b64 = b64u.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((b64u.length + 3) % 4);
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+// Wartet hoechstens 5 Sekunden auf den Service Worker
+async function pushRegistrierung() {
+  if (!("serviceWorker" in navigator)) return null;
+  try {
+    return await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(() => r(null), 5000))]);
+  } catch (e) { return null; }
+}
+
+async function pushAbo() {
+  const reg = await pushRegistrierung();
+  if (!reg || !reg.pushManager) return null;
+  try { return await reg.pushManager.getSubscription(); } catch (e) { return null; }
+}
+
+async function pushAboMelden(sub) {
+  const j = sub.toJSON();
+  if (!j || !j.endpoint || !j.keys) return false;
+  const { error } = await sb.rpc("push_abo_speichern", {
+    p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_sprache: sprache.code
+  });
+  if (!error) pushGemeldeteSprache = sprache.code;
+  return !error;
+}
+
+// Rueckgabe: {ok} oder {ok:false, blockiert}
+async function pushAktivieren() {
+  if (!pushMoeglich()) return { ok: false };
+  let erlaubnis = Notification.permission;
+  if (erlaubnis !== "granted") erlaubnis = await Notification.requestPermission();   // erst nach Tippen fragen
+  if (erlaubnis !== "granted") return { ok: false, blockiert: erlaubnis === "denied" };
+  const reg = await pushRegistrierung();
+  if (!reg || !reg.pushManager) return { ok: false };
+  const schluessel = pushSchluesselBytes(PUSH_VAPID_OEFFENTLICH);
+  let sub = await reg.pushManager.getSubscription();
+  if (sub && sub.options && sub.options.applicationServerKey) {
+    // Altes Abo mit anderem Schluessel (z. B. nach Schluesselwechsel): neu anlegen
+    const alt = new Uint8Array(sub.options.applicationServerKey);
+    if (alt.length !== schluessel.length || alt.some((b, i) => b !== schluessel[i])) {
+      try { await sub.unsubscribe(); } catch (e) { /* egal */ }
+      sub = null;
+    }
+  }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: schluessel });
+  const ok = await pushAboMelden(sub);
+  if (!ok) { try { await sub.unsubscribe(); } catch (e) { /* egal */ } }   // sonst stuende "an" ohne Abo in der Datenbank
+  return { ok };
+}
+
+async function pushAusschalten() {
+  const sub = await pushAbo();
+  if (!sub) return;
+  try { await sb.rpc("push_abo_loeschen", { p_endpoint: sub.endpoint }); } catch (e) { /* Abo laeuft sonst spaeter ab */ }
+  try { await sub.unsubscribe(); } catch (e) { /* egal */ }
+  pushGemeldeteSprache = null;
+}
+
+function pushPausiert() {
+  try {
+    const t = Number(localStorage.getItem(PUSH_SPAETER_SCHLUESSEL));
+    return t > 0 && Date.now() - t < INST_PAUSE_MS;
+  } catch (e) { return false; }
+}
+
+// Karte "Benachrichtigungen" auf der Mitarbeiter-Startseite
+async function pushKarteZeichnen() {
+  const box = $("push-ma");
+  if (!box) return;
+  if (!PUSH_VAPID_OEFFENTLICH) { verbirg(box); return; }
+  const iosOhneApp = istIos() && !appInstalliert();
+  if (!iosOhneApp && !pushMoeglich()) { verbirg(box); return; }   // alter Browser: nichts anbieten
+  const erlaubnis = iosOhneApp ? "default" : Notification.permission;
+  const sub = iosOhneApp ? null : await pushAbo();
+  const an = !!sub && erlaubnis === "granted";
+  if (an && pushGemeldeteSprache !== sprache.code) pushAboMelden(sub).catch(() => {});   // Lebenszeichen + Sprache
+  if (!an && pushPausiert()) { verbirg(box); return; }
+
+  box.textContent = "";
+  box.className = "inst-karte";
+  box.appendChild(el("h3", null, TEXTE.push_titel));
+  const reihe = el("div", "inst-knoepfe");
+  const knopf = (klasse, text, aktion) => { const b = el("button", klasse, text); b.type = "button"; b.onclick = aktion; reihe.appendChild(b); return b; };
+  const spaeter = () => knopf("inst-spaeter", TEXTE.inst_spaeter, () => {
+    try { localStorage.setItem(PUSH_SPAETER_SCHLUESSEL, String(Date.now())); } catch (e) { /* nur jetzt ausblenden */ }
+    verbirg(box);
+  });
+
+  if (an) {
+    box.appendChild(el("p", null, TEXTE.push_an));
+    knopf("inst-spaeter", TEXTE.push_aus, async () => { await pushAusschalten(); pushKarteZeichnen(); });
+  } else if (iosOhneApp) {
+    box.appendChild(el("p", null, TEXTE.push_ios));
+    spaeter();
+  } else if (erlaubnis === "denied") {
+    box.appendChild(el("p", null, TEXTE.push_blockiert));
+    spaeter();
+  } else {
+    box.appendChild(el("p", null, TEXTE.push_text));
+    const ja = knopf("inst-ja", TEXTE.push_btn, async () => {
+      ja.disabled = true;
+      let erg = { ok: false };
+      try { erg = await pushAktivieren(); } catch (e) { erg = { ok: false }; }
+      if (erg.ok || erg.blockiert) { pushKarteZeichnen(); return; }
+      ja.disabled = false;
+      const alt = box.querySelector(".meldung");
+      if (alt) alt.remove();
+      box.insertBefore(el("div", "meldung schlecht", TEXTE.push_fehler), reihe);
+    });
+    spaeter();
+  }
+  box.appendChild(reihe);
+  zeige(box);
+}
+
+// Tippen auf eine Nachricht: passende Ansicht oeffnen
+function pushZielOeffnen(ziel) {
+  if ($("screen-ma").classList.contains("verborgen")) return;
+  if (ziel === "verf") { maAnsicht("verf"); return; }
+  if (ziel === "planung") { $("btn-start-planung").click(); return; }
+  maAnsicht("start");
+  if (ziel === "boerse") {
+    Promise.resolve(boerseMaLaden()).then(() => {
+      const b = $("boerse-ma");
+      if (b) b.scrollIntoView({ block: "start", behavior: "smooth" });
+    }).catch(() => {});
+  }
+}
+
+// Nach der Anmeldung: ?ziel=... aus der Adresse (Nachricht bei geschlossener App) auswerten
+function pushZielAusAdresse() {
+  let ziel = null;
+  try {
+    const u = new URL(location.href);
+    ziel = u.searchParams.get("ziel");
+    if (ziel !== null) {
+      u.searchParams.delete("ziel");
+      history.replaceState(null, "", u.pathname + u.search + u.hash);
+    }
+  } catch (e) { ziel = null; }
+  if (ziel && PUSH_ZIELE.indexOf(ziel) >= 0) pushZielOeffnen(ziel);
+}
+
+function pushVorbereiten() {
+  // Nachricht angetippt, App war schon offen: der Service Worker schickt das Ziel
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.addEventListener("message", (e) => {
+      const d = e.data || {};
+      if (d.art === "ziel" && PUSH_ZIELE.indexOf(d.ziel) >= 0) pushZielOeffnen(d.ziel);
+    });
+  }
+}
+
+// ---------- Admin ----------
+// Wer hat Push aktiv? Map Personalnummer -> Anzahl Geraete; null = unbekannt (z. B. Migration fehlt)
+async function pushStatusLaden() {
+  if (!PUSH_VAPID_OEFFENTLICH) { admin.pushStatus = null; return; }
+  try {
+    const r = await sb.rpc("push_status");
+    admin.pushStatus = r.error ? null : new Map((r.data || []).map((z) => [z.personalnummer, z.geraete]));
+  } catch (e) { admin.pushStatus = null; }
+}
+
+// Nach einer Boersen-Freigabe: Push an die Berechtigten (Auswahl macht der Server)
+async function boersePushText(angebotId) {
+  if (!PUSH_VAPID_OEFFENTLICH || !angebotId) return "";
+  try {
+    const r = await funktionRufen("push-senden", { aktion: "boerse", angebot_id: angebotId });
+    if (r && typeof r.gesendet === "number") {
+      return " Push an " + r.gesendet + (r.gesendet === 1 ? " Gerät" : " Geräte") + " gesendet" +
+        (r.fehler ? " (" + r.fehler + " nicht zustellbar)" : "") + ".";
+    }
+    return " (Push nicht gesendet: " + [].concat((r && r.fehler) || "unbekannter Fehler").join(" ") + ")";
+  } catch (e) {
+    return " (Push nicht gesendet)";
+  }
+}
+
+// Einstellungen > Benachrichtigungen (Push)
+function adminPush(ziel) {
+  const karte = el("div", "karte");
+  ziel.appendChild(karte);
+  karte.appendChild(el("h2", null, "Benachrichtigungen (Push)"));
+  if (!PUSH_VAPID_OEFFENTLICH) {
+    karte.appendChild(el("p", "hinweisbox", "Push ist in dieser App-Version noch nicht eingerichtet (öffentlicher Schlüssel fehlt)."));
+    return;
+  }
+  const meldung = el("div");
+  karte.appendChild(meldung);
+  const zeigeMeldung = (art, text) => { meldung.textContent = ""; if (text) meldung.appendChild(el("div", "meldung " + art, text)); };
+
+  // 1. Wer hat Push
+  const ps = admin.pushStatus;
+  karte.appendChild(el("p", null, ps ? "Push an bei " + ps.size + (ps.size === 1 ? " Mitarbeiter" : " Mitarbeitenden") +
+    " (🔔 in der Mitarbeiter-Liste und bei „Wer fehlt“)." : "Push-Status konnte nicht geladen werden."));
+
+  // 2. Erinnerungszeiten
+  karte.appendChild(el("h3", null, "Erinnerung vor der Abgabefrist"));
+  karte.appendChild(el("p", "hinweisbox", "Stunden vor der Frist, mit Komma getrennt (höchstens 3 Zahlen, je 1 bis 168). " +
+    "Leer = keine Erinnerung. Erinnert werden nur Mitarbeitende mit Push, die für die Woche noch nichts abgegeben haben."));
+  const zeile = el("div", "ma-knoepfe");
+  const eingabe = document.createElement("input");
+  eingabe.type = "text";
+  eingabe.inputMode = "numeric";
+  eingabe.placeholder = "24,3";
+  eingabe.value = "";
+  eingabe.style.maxWidth = "140px";
+  const speichern = el("button", "knopf-klein", "Speichern");
+  speichern.type = "button";
+  zeile.appendChild(eingabe);
+  zeile.appendChild(speichern);
+  karte.appendChild(zeile);
+  sb.from("app_einstellungen").select("wert").eq("schluessel", "push_erinnerung_stunden").maybeSingle()
+    .then((r) => { eingabe.value = r && r.data ? r.data.wert : "24,3"; })
+    .catch(() => { eingabe.value = "24,3"; });
+  speichern.onclick = async () => {
+    const wert = eingabe.value.replace(/\s+/g, "");
+    speichern.disabled = true;
+    const { error } = await sb.rpc("einstellung_setzen", { p_schluessel: "push_erinnerung_stunden", p_wert: wert });
+    speichern.disabled = false;
+    if (error) zeigeMeldung("schlecht", "Nicht gespeichert: " + error.message);
+    else zeigeMeldung("gut", wert ? "Gespeichert: Erinnerung " + wert.split(",").join(" und ") + " Stunden vor der Frist." : "Gespeichert: keine Erinnerung.");
+  };
+
+  // Letzte verschickte Erinnerungen (push_erinnerung_log, nur Admins lesbar)
+  const verlauf = el("p", "hinweisbox", "Letzte Erinnerungen: " + TEXTE.laedt);
+  karte.appendChild(verlauf);
+  sb.from("push_erinnerung_log").select("kw_start_datum, stunden, gesendet_am, empfaenger")
+    .order("gesendet_am", { ascending: false }).limit(4)
+    .then((r) => {
+      if (r.error) { verlauf.textContent = "Letzte Erinnerungen: nicht lesbar."; return; }
+      verlauf.textContent = r.data && r.data.length
+        ? "Letzte Erinnerungen: " + r.data.map((z) => kwText(z.kw_start_datum) + " (" + z.stunden + " Std. vorher) am " +
+            zeitpunktText(z.gesendet_am) + " an " + z.empfaenger + (z.empfaenger === 1 ? " Gerät" : " Geräte")).join(" · ")
+        : "Letzte Erinnerungen: noch keine verschickt.";
+    })
+    .catch(() => { verlauf.textContent = "Letzte Erinnerungen: nicht lesbar."; });
+
+  // 3. Dieses Geraet + Test
+  karte.appendChild(el("h3", null, "Dieses Gerät"));
+  const geraet = el("p", null, TEXTE.laedt);
+  karte.appendChild(geraet);
+  const knoepfe = el("div", "ma-knoepfe");
+  karte.appendChild(knoepfe);
+  const zeichneGeraet = async () => {
+    knoepfe.textContent = "";
+    if (!pushMoeglich()) {
+      geraet.textContent = istIos() && !appInstalliert()
+        ? "iPhone: Push geht nur in der installierten App (Teilen → Zum Home-Bildschirm)."
+        : "Dieser Browser kann keine Push-Nachrichten empfangen.";
+      return;
+    }
+    const sub = await pushAbo();
+    const an = !!sub && Notification.permission === "granted";
+    geraet.textContent = an ? "🔔 Push ist auf diesem Gerät an." :
+      (Notification.permission === "denied" ? "Push ist für diese Seite im Browser blockiert." : "Push ist auf diesem Gerät aus.");
+    if (!an && Notification.permission !== "denied") {
+      const b = el("button", "knopf-klein", "Push auf diesem Gerät aktivieren");
+      b.type = "button";
+      b.onclick = async () => {
+        b.disabled = true;
+        const erg = await pushAktivieren().catch(() => ({ ok: false }));
+        zeigeMeldung(erg.ok ? "gut" : "schlecht", erg.ok ? "Push auf diesem Gerät aktiviert." : "Aktivieren hat nicht geklappt.");
+        zeichneGeraet();
+      };
+      knoepfe.appendChild(b);
+    }
+    if (an) {
+      const t = el("button", "knopf-klein", "Test-Push an mein Gerät");
+      t.type = "button";
+      t.onclick = async () => {
+        t.disabled = true;
+        const r = await funktionRufen("push-senden", { aktion: "test" });
+        t.disabled = false;
+        if (r && typeof r.gesendet === "number" && r.gesendet > 0) {
+          zeigeMeldung("gut", "Test-Push gesendet an " + r.gesendet + (r.gesendet === 1 ? " Gerät" : " Geräte") +
+            ". Kommt nichts an: Benachrichtigungen im Browser bzw. am Handy prüfen.");
+        } else {
+          zeigeMeldung("schlecht", "Test-Push nicht gesendet: " + [].concat((r && r.fehler) || "unbekannter Fehler").join(" "));
+        }
+      };
+      knoepfe.appendChild(t);
+      const aus = el("button", "knopf-klein", "Push auf diesem Gerät ausschalten");
+      aus.type = "button";
+      aus.onclick = async () => { aus.disabled = true; await pushAusschalten(); zeichneGeraet(); };
+      knoepfe.appendChild(aus);
+    }
+  };
+  zeichneGeraet();
+}
+
 (async function start() {
   appInstallVorbereiten();
+  pushVorbereiten();
   fussAufbauen();
   sprachSetzen(gemerkteSprache(), false);   // baut Marke, Login und Fuss in der gemerkten Sprache auf (Standard: Deutsch)
 

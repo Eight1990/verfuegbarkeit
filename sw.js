@@ -10,7 +10,7 @@
      App beim naechsten Oeffnen neu (siehe "controllerchange" in index.html). */
 "use strict";
 
-const VERSION = "zig-app-2026-11-26-2";
+const VERSION = "zig-app-2026-11-26-3";
 const CACHE = "zig-app-dateien-" + VERSION;
 
 // Entscheidet, ob der Worker eine Anfrage anfasst. Reine Funktion (wird in tests/pwa.test.js geprueft).
@@ -30,6 +30,28 @@ function cacheSchluessel(url) {
   u.search = "";
   u.hash = "";
   return u.href;
+}
+
+// Push (Stufe 2): erlaubte Ziele beim Antippen einer Nachricht. Alles andere -> Startseite.
+const ZIELE = ["start", "verf", "boerse", "planung"];
+function zielAdresse(ziel, scope) {
+  return new URL(ZIELE.indexOf(ziel) >= 0 && ziel !== "start" ? "./?ziel=" + ziel : "./", scope).href;
+}
+
+// Inhalt einer Push-Nachricht -> Anzeige (nur Text, gekuerzt; nie Adressen aus der Nachricht)
+function anzeigeAus(daten) {
+  const d = daten && typeof daten === "object" ? daten : {};
+  return {
+    titel: String(d.t || "ZiG Minijob").slice(0, 100),
+    optionen: {
+      body: String(d.b || "").slice(0, 300),
+      icon: "icons/icon-192.png",
+      badge: "icons/badge-96.png",
+      tag: String(d.tag || "zig").slice(0, 60),
+      renotify: true,
+      data: { ziel: ZIELE.indexOf(d.z) >= 0 ? d.z : "start" }
+    }
+  };
 }
 
 function scopePfad() {
@@ -53,6 +75,29 @@ if (typeof self !== "undefined" && self.addEventListener) {   // nur im Browser 
     const req = e.request;
     if (strategie(req.method, req.url, self.location.origin, scopePfad()) !== "netz-zuerst") return;
     e.respondWith(netzZuerst(req));
+  });
+
+  // Push-Nachricht anzeigen (Inhalt kommt verschluesselt vom Server, keine Namen)
+  self.addEventListener("push", (e) => {
+    let daten = {};
+    try { daten = e.data ? e.data.json() : {}; } catch (x) { daten = {}; }
+    const a = anzeigeAus(daten);
+    e.waitUntil(self.registration.showNotification(a.titel, a.optionen));
+  });
+
+  // Antippen: offene App nach vorn holen und Ziel melden, sonst App mit ?ziel= oeffnen
+  self.addEventListener("notificationclick", (e) => {
+    e.notification.close();
+    const ziel = (e.notification.data && e.notification.data.ziel) || "start";
+    const scope = self.registration.scope;
+    e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((liste) => {
+      const offen = liste.find((c) => c.url.indexOf(scope) === 0);
+      if (offen) {
+        offen.postMessage({ art: "ziel", ziel });
+        return offen.focus();
+      }
+      return self.clients.openWindow(zielAdresse(ziel, scope));
+    }));
   });
 }
 
@@ -81,4 +126,4 @@ async function netzZuerst(req) {
 }
 
 // Fuer tests/pwa.test.js (im Browser ohne Wirkung)
-if (typeof module !== "undefined" && module.exports) module.exports = { strategie, cacheSchluessel, VERSION };
+if (typeof module !== "undefined" && module.exports) module.exports = { strategie, cacheSchluessel, zielAdresse, anzeigeAus, VERSION };

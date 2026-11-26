@@ -69,7 +69,9 @@ window.__LOG=[];
    submissions:["kw_start_datum","personalnummer"],availability:["kw_start_datum","personalnummer","datum","schicht_id"],
    planung:["id"],planung_stand:["kw_start_datum"],planung_historie:["id"],app_dateien:["schluessel"],app_einstellungen:["schluessel"],
    shift_types:["schicht_id"],shift_templates:["schicht_id","wochentag"],nachfrist:["personalnummer","kw_start_datum"],
-   boerse_angebot:["id"],boerse_berechtigt:["angebot_id","personalnummer"],planung_aenderungen:["id"]};
+   boerse_angebot:["id"],boerse_berechtigt:["angebot_id","personalnummer"],planung_aenderungen:["id"],push_abo:["endpoint"]};
+ // Push (0017): zwei erfundene Abos, damit Glocke und "Wer fehlt" mit/ohne Push sichtbar sind
+ if(!__store.push_abo){__store.push_abo=(__store.employees||[]).filter(e=>e.aktiv).slice(0,2).map((e,i)=>({endpoint:"https://fcm.googleapis.com/fcm/send/vorschau-"+i,personalnummer:e.personalnummer,sprache:"de"}));}
  // Fortlaufende Nummern: nach dem Neuladen hinter der groessten vorhandenen weiterzaehlen
  let folge=Object.keys(__store).reduce((m,t)=>Array.isArray(__store[t])?__store[t].reduce((n,r)=>typeof r.id==="number"&&r.id>n?r.id:n,m):m,1000);
  function gleich(a,b){return String(a)===String(b);}
@@ -197,6 +199,10 @@ window.__LOG=[];
    if(n==="fedex_datei_vermerken"){
      if(ALS)return{data:null,error:{message:"Nur fuer Admins."}};
      const am=new Date().toISOString();const st=(__store.planung_stand||[]).find(s=>s.kw_start_datum===a.p_kw);if(st)st.fedex_datei_am=am;__save();return{data:am,error:null};}
+   if(n==="push_abo_speichern"){__store.push_abo=(__store.push_abo||[]).filter(x=>x.endpoint!==a.p_endpoint);__store.push_abo.push({endpoint:a.p_endpoint,personalnummer:ALS,sprache:a.p_sprache});__save();__LOG.push("push_abo "+(ALS||"admin")+" "+a.p_sprache);return{data:{ok:true},error:null};}
+   if(n==="push_abo_loeschen"){const vor=(__store.push_abo||[]).length;__store.push_abo=(__store.push_abo||[]).filter(x=>x.endpoint!==a.p_endpoint);__save();return{data:{ok:true,geloescht:vor-__store.push_abo.length},error:null};}
+   if(n==="push_status"){if(ALS)return{data:null,error:{message:"Nur fuer Admins."}};const m={};(__store.push_abo||[]).filter(x=>x.personalnummer&&__store.employees.some(e=>e.aktiv&&e.personalnummer===x.personalnummer)).forEach(x=>{m[x.personalnummer]=(m[x.personalnummer]||0)+1;});return{data:Object.keys(m).map(pn=>({personalnummer:pn,geraete:m[pn],zuletzt:new Date().toISOString()})),error:null};}
+   if(n==="einstellung_setzen"){if(ALS)return{data:null,error:{message:"Nur fuer Admins."}};if(a.p_schluessel!=="push_erinnerung_stunden")return{data:null,error:{message:"Diese Einstellung kann hier nicht geaendert werden."}};const w=String(a.p_wert||"");if(w&&!/^[0-9]{1,3}(,[0-9]{1,3}){0,2}$/.test(w))return{data:null,error:{message:"Erinnerungszeiten: 1 bis 3 Zahlen, mit Komma getrennt (z. B. 24,3)."}};__store.app_einstellungen=(__store.app_einstellungen||[]).filter(x=>x.schluessel!==a.p_schluessel);__store.app_einstellungen.push({schluessel:a.p_schluessel,wert:w});__save();return{data:{ok:true},error:null};}
    if(n==="muss_passwort_aendern")return{data:false,error:null};
    if(n==="aktive_woche"||n==="get_or_create_week")return{data:START,error:null};
    if(n==="wochen_vorausanlegen"){for(let i=0;i<4;i++)wocheAnlegen(plusTage(START,7*i));__save();return{data:4,error:null};}
@@ -286,6 +292,13 @@ window.__LOG=[];
      return{data:{ok:false,fehler:["Unbekannte Aktion."]},error:null};
    }
    if(name==="passwort-setzen")return{data:{ok:true},error:null};
+   if(name==="push-senden"){
+     // Nachbau: zaehlt nur, sendet nichts (die echte Function waehlt die Empfaenger in der Datenbank)
+     if(ALS)return{data:{ok:false,fehler:"Nur fuer Admins."},error:null};
+     if(body.aktion==="test")return{data:{geraete:1,gesendet:1,entfernt:0,fehler:0},error:null};
+     if(body.aktion==="boerse"){const abos=__store.push_abo||[];const n=(__store.boerse_berechtigt||[]).filter(b=>b.angebot_id===body.angebot_id).reduce((s,b)=>s+abos.filter(x=>x.personalnummer===b.personalnummer).length,0);__LOG.push("push boerse "+body.angebot_id+" "+n);return{data:{geraete:n,gesendet:n,entfernt:0,fehler:0},error:null};}
+     return{data:{ok:false,fehler:"Unbekannte Aktion."},error:null};
+   }
    return{data:{ok:false,fehler:["Funktion "+name+" ist in der Vorschau nicht vorhanden."]},error:null};
  }
  const client={
@@ -304,9 +317,17 @@ window.__LOG=[];
 </script>`;
 // index.html und die Modul-Dateien werden bei jedem Aufruf frisch aus dem Projekt gelesen,
 // damit Aenderungen ohne Neustart sichtbar sind (Strg+F5 im Browser genuegt).
+// Wegwerf-Schluesselpaar fuer die Vorschau; der private Teil wird nirgends gespeichert.
+const VORSCHAU_VAPID = (function () {
+  const { publicKey } = require("crypto").generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const j = publicKey.export({ format: "jwk" });
+  return Buffer.concat([Buffer.from([4]), Buffer.from(j.x, "base64url"), Buffer.from(j.y, "base64url")]).toString("base64url");
+})();
 function indexBauen() {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8")
-    .replace('<script src="vendor/supabase-js-2.45.4.js"></script>', fake);
+    .replace('<script src="vendor/supabase-js-2.45.4.js"></script>', fake)
+    // Push sichtbar machen: Wegwerf-Schluessel nur fuer die Vorschau (ist der echte schon eingetragen, bleibt er)
+    .replace('const PUSH_VAPID_OEFFENTLICH = "";', 'const PUSH_VAPID_OEFFENTLICH = "' + VORSCHAU_VAPID + '";');
   if (html.indexOf("window.__DATA") < 0) throw new Error("Supabase-Skriptzeile in index.html nicht gefunden");
   return html;
 }

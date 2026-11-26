@@ -1095,11 +1095,13 @@ supabase/migrations/0013_app_dateien_version.sql  Versionszähler und Größensc
 supabase/migrations/0014_sicherheit_haertung.sql  Härtung: Freitextfeld stillgelegt, Hilfsfunktionen nur mit Anmeldung, Sitzungen beenden, Löschlauf holt nach
 supabase/migrations/0015_nachfrist.sql            Nachfrist: Abgabe für eine Person 10 Minuten öffnen
 supabase/migrations/0016_schichtboerse.sql        Schichtbörse: Schicht freigeben/übernehmen, Änderungsliste, Zeitpunkt der FedEx-Datei
+supabase/migrations/0017_push.sql                 Push-Nachrichten: Abos je Gerät, Erinnerung vor der Frist (Cron), Börsen-Push
 
 supabase/functions/import-stammliste/index.ts     Stammliste einlesen (Server)
 supabase/functions/reset-passwort/index.ts        Einzelpasswort setzen (Server)
 supabase/functions/passwort-setzen/index.ts       eigenes Passwort festlegen (Server)
 supabase/functions/mitarbeiter-verwalten/index.ts Mitarbeiter anlegen, entfernen, wieder aktivieren (Server)
+supabase/functions/push-senden/index.ts           Push-Nachrichten verschicken: Test, Schichtbörse, Erinnerung (Server)
 
 supabase/tests/rls_selbsttest.sql             Sicherheitsregeln nachprüfen (inkl. Tresor, Block 13d)
 

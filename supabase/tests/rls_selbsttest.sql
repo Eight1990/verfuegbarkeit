@@ -15,6 +15,9 @@
 --   9. der Stammlisten-Tresor (Migration 0013) nur fuer Admins lesbar und
 --      aenderbar ist, der Versionszaehler hochzaehlt und in der Datenbank nur
 --      die verschluesselte Huelle liegt (keine Klarnamen).
+--  10. Push-Abos (Migration 0017) nur eigene sichtbar, nur ueber Funktionen
+--      schreibbar, nur an Google/Apple/Mozilla-Adressen, Erinnerung nur an
+--      Personen ohne Abgabe und nie doppelt, Deaktivierte ohne Abos.
 --
 -- VORHER: es muessen mindestens ZWEI aktive Personalnummern angelegt sein.
 --         Am einfachsten: im Admin-Bereich die Datei
@@ -56,6 +59,8 @@ declare
   v_ang2      bigint;
   v_ang3      bigint;
   v_json      json;
+  v_zahl2     int;
+  v_frist_push timestamptz;
   v_nr        int := 0;
 begin
   -- ------------------------------------------------------------------
@@ -661,6 +666,163 @@ begin
   end if;
 
   -- ------------------------------------------------------------------
+  -- 13e) Push-Nachrichten (Migration 0017)
+  --      Nur Test-Adressen "selbsttest-a/-b"; alles wird zurueckgerollt.
+  -- ------------------------------------------------------------------
+  execute 'reset role';
+  update public.employees set aktiv = true, muss_pw_aendern = false
+   where personalnummer in (v_a_pn, v_b_pn);
+  delete from public.push_abo where personalnummer in (v_a_pn, v_b_pn);
+  insert into public.push_abo (user_id, personalnummer, endpoint, p256dh, auth, sprache)
+  values (v_b_user, v_b_pn, 'https://fcm.googleapis.com/fcm/send/selbsttest-b', repeat('B', 87), repeat('b', 22), 'en');
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_a_user, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+
+  v_json := public.push_abo_speichern('https://fcm.googleapis.com/fcm/send/selbsttest-a', repeat('A', 87), repeat('a', 22), 'de');
+  select count(*) into v_zahl from public.push_abo;
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Mitarbeiter A speichert Push-Abo und sieht nur das eigene (0017)'::text,
+    'ok, 1 Zeile'::text, (coalesce(v_json->>'ok', '?') || ', ' || v_zahl)::text,
+    (v_json->>'ok' = 'true' and v_zahl = 1);
+
+  select count(*) into v_zahl from public.push_abo where personalnummer = v_b_pn;
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Mitarbeiter A sieht fremde Push-Abos (0017)'::text,
+    '0'::text, v_zahl::text, (v_zahl = 0);
+
+  begin
+    insert into public.push_abo (user_id, personalnummer, endpoint, p256dh, auth, sprache)
+    values (v_a_user, v_b_pn, 'https://fcm.googleapis.com/fcm/send/selbsttest-x', repeat('A', 87), repeat('a', 22), 'de');
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Mitarbeiter schreibt direkt in push_abo (0017)'::text,
+      'abgelehnt'::text, 'FEHLER: war moeglich'::text, false;
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Mitarbeiter schreibt direkt in push_abo (0017)'::text,
+      'abgelehnt'::text, ('abgelehnt (' || sqlstate || ')')::text, true;
+  end;
+
+  begin
+    perform public.push_abo_speichern('https://boese.example.com/push/1', repeat('A', 87), repeat('a', 22), 'de');
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Push-Abo mit fremder Adresse (nicht Google/Apple/Mozilla) (0017)'::text,
+      'abgelehnt'::text, 'FEHLER: war moeglich'::text, false;
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Push-Abo mit fremder Adresse (nicht Google/Apple/Mozilla) (0017)'::text,
+      'abgelehnt (23514)'::text, ('abgelehnt (' || sqlstate || ')')::text, (sqlstate = '23514');
+  end;
+
+  v_json := public.push_abo_loeschen('https://fcm.googleapis.com/fcm/send/selbsttest-b');
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Mitarbeiter A loescht fremdes Push-Abo (0017)'::text,
+    '0 geloescht'::text, (coalesce(v_json->>'geloescht', '?') || ' geloescht')::text,
+    (v_json->>'geloescht' = '0');
+
+  begin
+    perform public.push_status();
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Mitarbeiter liest Push-Status aller (0017)'::text,
+      'abgelehnt'::text, 'FEHLER: war moeglich'::text, false;
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Mitarbeiter liest Push-Status aller (0017)'::text,
+      'abgelehnt'::text, ('abgelehnt (' || sqlstate || ')')::text, true;
+  end;
+
+  begin
+    perform public.einstellung_setzen('push_erinnerung_stunden', '1');
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Mitarbeiter aendert Erinnerungszeiten (0017)'::text,
+      'abgelehnt'::text, 'FEHLER: war moeglich'::text, false;
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Mitarbeiter aendert Erinnerungszeiten (0017)'::text,
+      'abgelehnt'::text, ('abgelehnt (' || sqlstate || ')')::text, true;
+  end;
+
+  execute 'reset role';
+
+  -- Interne Push-Funktionen fuer Angemeldete gesperrt (nur Edge Function / service_role)
+  select count(*) into v_zahl
+  from unnest(array[
+    'public.push_erinnerung_faellig(timestamptz)', 'public.push_erinnerung_stufen(timestamptz)',
+    'public.push_erinnerung_steht_an()', 'public.push_erinnerung_stunden()',
+    'public.push_boerse_empfaenger(bigint)', 'public.push_abo_fuer_user(uuid)',
+    'public.push_versand_ergebnis(bigint[], bigint[])', 'public.push_abo_bei_deaktivierung()'
+  ]) as f(name)
+  where has_function_privilege('authenticated', f.name, 'execute')
+     or has_function_privilege('anon', f.name, 'execute');
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Interne Push-Funktionen von aussen aufrufbar (0017)'::text,
+    '0'::text, v_zahl::text, (v_zahl = 0);
+
+  select count(*) into v_zahl from cron.job j where j.jobname = 'push-erinnerung';
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Cron-Job push-erinnerung vorhanden (0017)'::text,
+    '1'::text, v_zahl::text, (v_zahl = 1);
+
+  -- Erinnerung 2 Stunden vor der Frist: B (ohne Abgabe) ja, A (mit Abgabe) nein
+  select w.abgabefrist into v_frist_push from public.weeks w where w.kw_start_datum = v_kw;
+  insert into public.app_einstellungen (schluessel, wert) values ('push_erinnerung_stunden', '24,3')
+  on conflict (schluessel) do update set wert = excluded.wert;
+  delete from public.push_erinnerung_log where kw_start_datum = v_kw;
+  delete from public.availability where personalnummer = v_b_pn and kw_start_datum = v_kw;
+  delete from public.submissions  where personalnummer = v_b_pn and kw_start_datum = v_kw;
+  insert into public.submissions (personalnummer, kw_start_datum, max_schichten)
+  values (v_a_pn, v_kw, null)
+  on conflict (personalnummer, kw_start_datum) do nothing;
+
+  select count(*) filter (where f.endpoint like '%/selbsttest-b'),
+         count(*) filter (where f.endpoint like '%/selbsttest-a')
+    into v_zahl, v_zahl2
+    from public.push_erinnerung_faellig(v_frist_push - interval '2 hours') f;
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Erinnerung vor Frist: nur an Personen ohne Abgabe (0017)'::text,
+    'ohne Abgabe 1, mit Abgabe 0'::text, ('ohne Abgabe ' || v_zahl || ', mit Abgabe ' || v_zahl2)::text,
+    (v_zahl = 1 and v_zahl2 = 0);
+
+  select count(*) into v_zahl
+    from public.push_erinnerung_faellig(v_frist_push - interval '1 hour') f
+   where f.endpoint like '%/selbsttest-%';
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Erinnerung wird nicht doppelt verschickt (0017)'::text,
+    '0'::text, v_zahl::text, (v_zahl = 0);
+
+  select count(*) into v_zahl
+    from public.push_erinnerung_faellig(v_frist_push + interval '1 minute') f
+   where f.endpoint like '%/selbsttest-%';
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Keine Erinnerung nach Ablauf der Frist (0017)'::text,
+    '0'::text, v_zahl::text, (v_zahl = 0);
+
+  -- Deaktivieren loescht die Abos sofort (Trigger)
+  update public.employees set aktiv = false where personalnummer = v_b_pn;
+  select count(*) into v_zahl from public.push_abo where personalnummer = v_b_pn;
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Deaktivierte Person hat keine Push-Abos mehr (0017)'::text,
+    '0'::text, v_zahl::text, (v_zahl = 0);
+  update public.employees set aktiv = true where personalnummer = v_b_pn;
+
+  -- ------------------------------------------------------------------
   -- 14) Deaktivierte Personalnummer kann nichts mehr speichern
   -- ------------------------------------------------------------------
   update public.employees set aktiv = false where personalnummer = v_a_pn;
@@ -758,7 +920,9 @@ begin
     'public.boerse_schluss(date, time)', 'public.planung_stand_nachzaehlen(date)',
     'public.boerse_freigeben(date, date, text, time, time, text, text[])',
     'public.boerse_zuruecknehmen(bigint)', 'public.boerse_meine_angebote()',
-    'public.boerse_uebernehmen(bigint)', 'public.fedex_datei_vermerken(date)'
+    'public.boerse_uebernehmen(bigint)', 'public.fedex_datei_vermerken(date)',
+    'public.push_abo_speichern(text, text, text, text)', 'public.push_abo_loeschen(text)',
+    'public.push_status()', 'public.einstellung_setzen(text, text)'
   ]) as f(name)
   where has_function_privilege('anon', f.name, 'execute');
   v_nr := v_nr + 1;

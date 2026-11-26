@@ -31,8 +31,18 @@ while ((m = re.exec(html)) !== null) {
   const zeilenVorher = vorher.split("\n").length - 1;
   pruefe("index.html <script> Nr. " + nr, m[1], zeilenVorher);
 }
-["tresor.js", "planung-solver.js", "dispo-export.js", "minijob.js", "schichtboerse.js", "sw.js", "tests/vorschau.js", "tests/synthetisch.js"].forEach((f) => {
+["tresor.js", "planung-solver.js", "dispo-export.js", "minijob.js", "schichtboerse.js", "sw.js", "tests/vorschau.js", "tests/synthetisch.js", "tests/push.test.js", "tests/pwa.test.js"].forEach((f) => {
   pruefe(f, fs.readFileSync(path.join(root, f), "utf8"), 0);
+});
+// Edge Functions (TypeScript): Typen entfernen (Node 24), Imports weglassen, dann wie oben pruefen
+const { stripTypeScriptTypes } = require("node:module");
+fs.readdirSync(path.join(root, "supabase", "functions")).forEach((d) => {
+  const f = path.join(root, "supabase", "functions", d, "index.ts");
+  if (!fs.existsSync(f)) return;
+  let js;
+  try { js = stripTypeScriptTypes(fs.readFileSync(f, "utf8")).replace(/^\s*import\s.+$/gm, ""); }
+  catch (e) { fehler++; console.error("FAIL supabase/functions/" + d + "/index.ts: " + e.message); return; }
+  pruefe("supabase/functions/" + d + "/index.ts", js, 0);
 });
 if (fehler) { console.error(fehler + " Datei(en) mit Syntaxfehler"); process.exitCode = 1; }
 else console.log("Alle Skripte syntaktisch in Ordnung");
