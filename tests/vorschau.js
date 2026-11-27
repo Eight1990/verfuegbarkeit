@@ -6,6 +6,12 @@
 // Alle Daten kommen aus tests/synthetisch.js (erfunden). Die Vorschau meldet
 // dich automatisch als Admin an. Tresor (WebCrypto, IndexedDB) laeuft echt im
 // Browser, weil localhost als sicherer Kontext gilt.
+// Vorschau-Zugaenge (erfunden, nur hier; Admin-Anmeldemaske mit E-Mail):
+//   Haupt-Admin:  admin@example.test       / Vorschau-Admin-2026
+//   Vertretung:   vertretung@example.test  / Vorschau-Vertretung-2026 (Startpasswort: beim ersten
+//                 Login Pflicht-Passwortwechsel, neues Passwort mind. 12 Zeichen mit Ziffer und Sonderzeichen)
+// Ohne Anmeldung (frisch oder nach ?neu) ist man wie bisher automatisch Haupt-Admin.
+// Nach "Abmelden" erscheint die Anmeldemaske.
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -56,7 +62,7 @@ window.__STAND=${JSON.stringify(DATEN_STAND)};
 window.__LOG=[];
 (function(){
  if(location.search.indexOf("neu")>=0){
-   try{localStorage.removeItem("__fake_store");localStorage.removeItem("zig_namenzuordnung_v1");}catch(e){}
+   try{localStorage.removeItem("__fake_store");localStorage.removeItem("zig_namenzuordnung_v1");localStorage.removeItem("__fake_sitzung");}catch(e){}
    try{indexedDB.deleteDatabase("zig_tresor");}catch(e){}
    history.replaceState(null,"",location.pathname);
  }
@@ -69,9 +75,64 @@ window.__LOG=[];
    submissions:["kw_start_datum","personalnummer"],availability:["kw_start_datum","personalnummer","datum","schicht_id"],
    planung:["id"],planung_stand:["kw_start_datum"],planung_historie:["id"],app_dateien:["schluessel"],app_einstellungen:["schluessel"],
    shift_types:["schicht_id"],shift_templates:["schicht_id","wochentag"],nachfrist:["personalnummer","kw_start_datum"],
-   boerse_angebot:["id"],boerse_berechtigt:["angebot_id","personalnummer"],planung_aenderungen:["id"],push_abo:["endpoint"]};
+   boerse_angebot:["id"],boerse_berechtigt:["angebot_id","personalnummer"],planung_aenderungen:["id"],push_abo:["endpoint"],admins:["user_id"],tresor_zugang:["user_id"],
+   admin_einstellungen:["schluessel"],push_plan_log:["kw_start_datum"]};
  // Push (0017): zwei erfundene Abos, damit Glocke und "Wer fehlt" mit/ohne Push sichtbar sind
  if(!__store.push_abo){__store.push_abo=(__store.employees||[]).filter(e=>e.aktiv).slice(0,2).map((e,i)=>({endpoint:"https://fcm.googleapis.com/fcm/send/vorschau-"+i,personalnummer:e.personalnummer,sprache:"de"}));}
+ // Vertretung (0018): Haupt-Admin und eine bereits angelegte Vertretung (erfunden)
+ const ADMIN_ID="vorschau-admin-0001";
+ if(!__store.admins){__store.admins=[
+   {user_id:ADMIN_ID,rolle:"admin",aktiv:true,gesperrt_am:null,email:"admin@example.test",erstellt_am:"2026-01-05T08:00:00Z"},
+   {user_id:"vorschau-vertretung-0001",rolle:"disponent",aktiv:true,gesperrt_am:null,email:"vertretung@example.test",erstellt_am:"2026-11-20T08:00:00Z",muss_pw_aendern:true}];}
+ // Anmeldekonten fuer die Admin-Anmeldemaske (Passwoerter erfunden, nur Vorschau)
+ if(!__store.__konten){__store.__konten=[
+   {id:ADMIN_ID,email:"admin@example.test",__pw:"Vorschau-Admin-2026",gebannt:false},
+   {id:"vorschau-vertretung-0001",email:"vertretung@example.test",__pw:"Vorschau-Vertretung-2026",gebannt:false}];}
+ if(!__store.tresor_zugang)__store.tresor_zugang=[];
+ // Sitzung: localStorage "__fake_sitzung" = user_id; fehlt sie = Haupt-Admin (wie bisher); "" = abgemeldet
+ function aktUid(){let s=null;try{s=localStorage.getItem("__fake_sitzung");}catch(e){}return s===null?ADMIN_ID:(s||null);}
+ function adminZeileVon(uid){return (__store.admins||[]).find(z=>z.user_id===uid)||null;}
+ // wie is_admin() ab 0018: aktiv UND (Haupt-Admin ODER Passwortwechsel erledigt)
+ function istAdminAktiv(uid){const z=adminZeileVon(uid);return !!z&&z.aktiv===true&&(z.rolle==="admin"||z.muss_pw_aendern!==true);}
+ function istHauptadmin(uid){const z=adminZeileVon(uid);return !!z&&z.aktiv===true&&z.rolle==="admin";}
+ function istVertretungAktiv(uid){const z=adminZeileVon(uid);return !!z&&z.aktiv===true&&z.rolle==="disponent"&&z.muss_pw_aendern!==true;}
+ // wie muss_passwort_aendern() ab 0018 fuer die AKTIVE Vertretung mit offenem Wechsel
+ function vertretungMussPw(uid){const z=adminZeileVon(uid);return !!z&&z.aktiv===true&&z.rolle==="disponent"&&z.muss_pw_aendern===true;}
+ // Antwort wie supabase-js bei einem Fehlerstatus der Edge Function (funktionRufen liest error.context.json())
+ function fnFehler(status,fehler,extra){return{data:null,error:{message:"Edge Function returned a non-2xx status code",context:new Response(JSON.stringify(Object.assign({fehler:fehler},extra||{})),{status:status,headers:{"Content-Type":"application/json"}})}};}
+ const RLS_FEHLER={data:null,error:{code:"42501",message:"new row violates row-level security policy"}};
+ // Nachgebaute RLS (nur die Tabellen der Vertretung und die Loeschregel fuer stammliste_tresor).
+ // Rueckgabe: Fehlerantwort oder null; Lese-/Aenderungsfilter werden an q angehaengt.
+ function rlsAnwenden(t,q){
+   if(ALS&&(t==="admins"||t==="tresor_zugang"))return q.modus==="select"?(q.f.push(()=>false),null):RLS_FEHLER;
+   const uid=aktUid();
+   // 0020: nur Admins lesen; geschrieben wird nur per RPC/Edge Function
+   if(t==="admin_einstellungen"||t==="push_plan_log"){
+     if(q.modus!=="select")return RLS_FEHLER;
+     if(ALS||!istAdminAktiv(uid))q.f.push(()=>false);
+     return null;
+   }
+   if(t==="admins"){
+     if(q.modus!=="select")return RLS_FEHLER;           // geschrieben wird nur von Edge Functions
+     if(!istHauptadmin(uid))q.f.push(r=>r.user_id===uid); // eigene Zeile; alle nur der Haupt-Admin
+     return null;
+   }
+   if(t==="tresor_zugang"){
+     const eigen=istVertretungAktiv(uid);
+     if(q.modus==="select"||q.modus==="delete"){
+       if(istHauptadmin(uid))return null;
+       q.f.push(r=>eigen&&r.user_id===uid);return null;
+     }
+     if(q.modus==="update"){q.f.push(r=>eigen&&r.user_id===uid);return null;}
+     const rows=[].concat(q.daten||[]);
+     if(!eigen||rows.some(r=>r.user_id!==uid))return RLS_FEHLER;
+     return null;
+   }
+   if(t==="app_dateien"&&q.modus==="delete"&&!istHauptadmin(uid)){
+     q.f.push(r=>r.schluessel!=="stammliste_tresor");     // Zeile still nicht geloescht, wie bei RLS
+   }
+   return null;
+ }
  // Fortlaufende Nummern: nach dem Neuladen hinter der groessten vorhandenen weiterzaehlen
  let folge=Object.keys(__store).reduce((m,t)=>Array.isArray(__store[t])?__store[t].reduce((n,r)=>typeof r.id==="number"&&r.id>n?r.id:n,m):m,1000);
  function gleich(a,b){return String(a)===String(b);}
@@ -79,6 +140,7 @@ window.__LOG=[];
  function standard(t){
    if(t==="app_dateien")return{version:1,aktualisiert_am:new Date().toISOString()};
    if(t==="planung"||t==="planung_historie")return{id:++folge};
+   if(t==="tresor_zugang")return{angelegt_am:new Date().toISOString()};
    return{};
  }
  function nachUpdate(t,r){
@@ -86,6 +148,7 @@ window.__LOG=[];
  }
  function kopie(r){const o=Object.assign({},r);delete o.__pw;return o;}
  function ausfuehren(t,q){
+   const rlsFehler=rlsAnwenden(t,q);if(rlsFehler)return rlsFehler;
    const alle=__store[t]=__store[t]||[];
    const passt=r=>q.f.every(f=>f(r));
    let erg;
@@ -160,7 +223,8 @@ window.__LOG=[];
  function aenderung(a,aktion,pn,von){__store.planung_aenderungen=__store.planung_aenderungen||[];__store.planung_aenderungen.push({id:++folge,kw_start_datum:a.kw_start_datum,datum:a.datum,schicht_id:a.schicht_id,beginn:a.beginn,ende:a.ende,aktion:aktion,personalnummer:pn,ausgeloest_von:von,angebot_id:a.id,am:new Date().toISOString()});}
  function rpc(n,a){
    a=a||{};
-   if(n==="is_admin")return{data:!ALS,error:null};
+   if(n==="is_admin")return{data:!ALS&&istAdminAktiv(aktUid()),error:null};
+   if(n==="is_hauptadmin")return{data:!ALS&&istHauptadmin(aktUid()),error:null};
    if(n==="current_personalnummer")return{data:ALS,error:null};
    if(n==="boerse_freigeben"){
      if(ALS)return{data:null,error:{message:"Nur fuer Admins."}};
@@ -203,7 +267,7 @@ window.__LOG=[];
    if(n==="push_abo_loeschen"){const vor=(__store.push_abo||[]).length;__store.push_abo=(__store.push_abo||[]).filter(x=>x.endpoint!==a.p_endpoint);__save();return{data:{ok:true,geloescht:vor-__store.push_abo.length},error:null};}
    if(n==="push_status"){if(ALS)return{data:null,error:{message:"Nur fuer Admins."}};const m={};(__store.push_abo||[]).filter(x=>x.personalnummer&&__store.employees.some(e=>e.aktiv&&e.personalnummer===x.personalnummer)).forEach(x=>{m[x.personalnummer]=(m[x.personalnummer]||0)+1;});return{data:Object.keys(m).map(pn=>({personalnummer:pn,geraete:m[pn],zuletzt:new Date().toISOString()})),error:null};}
    if(n==="einstellung_setzen"){if(ALS)return{data:null,error:{message:"Nur fuer Admins."}};if(a.p_schluessel!=="push_erinnerung_stunden")return{data:null,error:{message:"Diese Einstellung kann hier nicht geaendert werden."}};const w=String(a.p_wert||"");if(w&&!/^[0-9]{1,3}(,[0-9]{1,3}){0,2}$/.test(w))return{data:null,error:{message:"Erinnerungszeiten: 1 bis 3 Zahlen, mit Komma getrennt (z. B. 24,3)."}};__store.app_einstellungen=(__store.app_einstellungen||[]).filter(x=>x.schluessel!==a.p_schluessel);__store.app_einstellungen.push({schluessel:a.p_schluessel,wert:w});__save();return{data:{ok:true},error:null};}
-   if(n==="muss_passwort_aendern")return{data:false,error:null};
+   if(n==="muss_passwort_aendern")return{data:!ALS&&vertretungMussPw(aktUid()),error:null};
    if(n==="aktive_woche"||n==="get_or_create_week")return{data:START,error:null};
    if(n==="wochen_vorausanlegen"){for(let i=0;i<4;i++)wocheAnlegen(plusTage(START,7*i));__save();return{data:4,error:null};}
    if(n==="woche_aus_standard_neu_laden"){schichtenAusStandard(a.p_kw_start);__save();__LOG.push("neu_laden "+a.p_kw_start);return{data:15,error:null};}
@@ -221,7 +285,8 @@ window.__LOG=[];
      __save();__LOG.push("nachfrist "+a.p_personalnummer+" "+min);return{data:{kw_start_datum:START,bis:bis},error:null};}
    if(n==="abgabe_fuer_person"){
      // Admin gibt fuer eine Person ab (ohne Fristpruefung), Woche = aktive_woche
-     if(ALS)return{data:null,error:{message:"Nur fuer Admins."}};
+     // wie is_admin() ab 0018: Haupt-Admin ODER aktive Vertretung
+     if(ALS||!istAdminAktiv(aktUid()))return{data:null,error:{message:"Nur fuer Admins."}};
      const pn=a.p_personalnummer,kw=START,liste=a.p_eintraege||[];
      if(!__store.employees.some(e=>e.aktiv&&e.personalnummer===pn))return{data:null,error:{message:"Personalnummer ist nicht aktiv."}};
      const gesperrt=new Set((__store.week_days||[]).filter(t=>t.kw_start_datum===kw&&t.gesperrt).map(t=>t.datum));
@@ -247,10 +312,32 @@ window.__LOG=[];
      if(st)Object.assign(st,stand);else __store.planung_stand.push(stand);
      (__store.boerse_angebot||[]).filter(x=>x.kw_start_datum===kw&&x.status==="frei").forEach(x=>{aenderung(x,"geschlossen",null,"admin");x.status="geschlossen";x.erledigt_am=new Date().toISOString();});
      __save();return{data:{erwartet:liste.length,eingefuegt:liste.length},error:null};}
+   if(n==="admin_einstellung_setzen"){
+     // gleiche Regeln wie supabase/migrations/0020 (Admin, nur fedex_mail_an, 0 bis 10 Adressen)
+     if(ALS||!istAdminAktiv(aktUid()))return{data:null,error:{message:"Nur fuer Admins."}};
+     if(a.p_schluessel!=="fedex_mail_an")return{data:null,error:{message:"Diese Einstellung kann hier nicht geaendert werden."}};
+     let wert=String(a.p_wert==null?"":a.p_wert).trim();
+     if(wert.length>1000)return{data:null,error:{message:"Zu lang (hoechstens 1000 Zeichen)."}};
+     const liste=[];
+     for(const teil of wert.split(/[;,]/).map(x=>x.trim()).filter(x=>x)){
+       if(!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}$/.test(teil)||teil.length>254)return{data:null,error:{message:"Keine gueltige E-Mail-Adresse: "+teil.slice(0,80)}};
+       if(!liste.some(x=>x.toLowerCase()===teil.toLowerCase()))liste.push(teil);
+     }
+     if(liste.length>10)return{data:null,error:{message:"Hoechstens 10 E-Mail-Adressen."}};
+     wert=liste.join("; ");
+     __store.admin_einstellungen=(__store.admin_einstellungen||[]).filter(z=>z.schluessel!==a.p_schluessel);
+     __store.admin_einstellungen.push({schluessel:a.p_schluessel,wert:wert,geaendert_am:new Date().toISOString()});
+     __save();__LOG.push("admin_einstellung_setzen "+a.p_schluessel+" "+liste.length);return{data:{ok:true,wert:wert},error:null};}
    return{data:null,error:{message:"RPC "+n+" ist in der Vorschau nicht vorhanden"}};
  }
  function funktion(name,opts){
    const body=(opts&&opts.body)||{};
+   // wie die echten Functions: ohne Sitzung 401, gesperrte Vertretung/kein Admin 403
+   if(!ALS&&["import-stammliste","mitarbeiter-verwalten","reset-passwort","push-senden","vertretung-verwalten"].indexOf(name)>=0){
+     if(!aktUid())return fnFehler(401,"Nicht angemeldet.");
+     if(!istAdminAktiv(aktUid()))return fnFehler(403,"Keine Admin-Berechtigung.");
+   }
+   if(name==="vertretung-verwalten")return vertretungVerwalten(body);
    if(name==="import-stammliste"){
      const liste=body.eintraege||[];const fehler=[];const gesehen=new Set();
      if(!liste.length)fehler.push("Die Liste ist leer.");
@@ -308,22 +395,129 @@ window.__LOG=[];
      }
      return{data:{ok:false,fehler:["Unbekannte Aktion."]},error:null};
    }
-   if(name==="passwort-setzen")return{data:{ok:true},error:null};
+   if(name==="passwort-setzen"){
+     if(ALS)return{data:{ok:true},error:null};   // Mitarbeiter-Vorschau wie bisher
+     // Vertretung: Regeln wie supabase/functions/passwort-setzen (mind. 12 Zeichen, max. 72, Ziffer, Sonderzeichen)
+     const uid=aktUid(),z=adminZeileVon(uid),k=(__store.__konten||[]).find(x=>x.id===uid);
+     if(!uid)return fnFehler(401,"Nicht angemeldet.");
+     if(!z||z.rolle!=="disponent"||z.aktiv!==true||!k)return fnFehler(403,"Kein Mitarbeiter-Zugang.");
+     const pw=String(body.passwort||"");
+     if(pw.length<12)return fnFehler(400,"Passwort muss mindestens 12 Zeichen haben.");
+     if(pw.length>72)return fnFehler(400,"Passwort darf hoechstens 72 Zeichen haben.");
+     if(!/[0-9]/.test(pw))return fnFehler(400,"Passwort muss mindestens eine Ziffer enthalten.");
+     if(!/[^A-Za-z0-9]/.test(pw))return fnFehler(400,"Passwort muss mindestens ein Sonderzeichen enthalten.");
+     if(z.muss_pw_aendern===true&&k.__pw===pw)return fnFehler(400,"Das neue Passwort darf nicht dem Startpasswort entsprechen.");
+     k.__pw=pw;z.muss_pw_aendern=false;__save();__LOG.push("passwort-setzen vertretung "+uid);
+     return{data:{ok:true},error:null};
+   }
    if(name==="push-senden"){
      // Nachbau: zaehlt nur, sendet nichts (die echte Function waehlt die Empfaenger in der Datenbank)
      if(ALS)return{data:{ok:false,fehler:"Nur fuer Admins."},error:null};
      if(body.aktion==="test")return{data:{geraete:1,gesendet:1,entfernt:0,fehler:0},error:null};
      if(body.aktion==="boerse"){const abos=__store.push_abo||[];const n=(__store.boerse_berechtigt||[]).filter(b=>b.angebot_id===body.angebot_id).reduce((s,b)=>s+abos.filter(x=>x.personalnummer===b.personalnummer).length,0);__LOG.push("push boerse "+body.angebot_id+" "+n);return{data:{geraete:n,gesendet:n,entfernt:0,fehler:0},error:null};}
+     if(body.aktion==="plan"){
+       // je Woche hoechstens einmal (wie push_plan_log): erst 3 Geraete, danach schon:true
+       const kw=String(body.kw||"");
+       if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(kw)||new Date(kw+"T00:00:00Z").getUTCDay()!==1)return fnFehler(400,"kw muss ein Montag sein (JJJJ-MM-TT).");
+       __store.push_plan_log=__store.push_plan_log||[];
+       if(__store.push_plan_log.some(z=>z.kw_start_datum===kw)){__LOG.push("push plan "+kw+" schon");return{data:{geraete:0,gesendet:0,entfernt:0,fehler:0,schon:true},error:null};}
+       __store.push_plan_log.push({kw_start_datum:kw,gesendet_am:new Date().toISOString(),empfaenger:3});__save();
+       __LOG.push("push plan "+kw+" 3");return{data:{geraete:3,gesendet:3,entfernt:0,fehler:0},error:null};
+     }
      return{data:{ok:false,fehler:"Unbekannte Aktion."},error:null};
    }
    return{data:{ok:false,fehler:["Funktion "+name+" ist in der Vorschau nicht vorhanden."]},error:null};
  }
+ // Nachbau von supabase/functions/vertretung-verwalten (gleiche Regeln, erfundenes Startpasswort)
+ function vertretungVerwalten(body){
+   if(ALS||!istHauptadmin(aktUid()))return fnFehler(403,"Nur der Haupt-Admin darf die Vertretung verwalten.");
+   const aktion=String(body.aktion||"");
+   const vertretungen=()=>__store.admins.filter(z=>z.rolle==="disponent");
+   function sperren(){
+     const aktive=vertretungen().filter(z=>z.aktiv);
+     aktive.forEach(z=>{z.aktiv=false;z.gesperrt_am=new Date().toISOString();__LOG.push("vertretung gesperrt "+z.user_id);});
+     // wie die echte Function: bei ALLEN gesperrten Vertretungen Bann und Briefkasten-Loeschen idempotent nachholen
+     const alle=vertretungen();
+     alle.forEach(z=>{const k=__store.__konten.find(x=>x.id===z.user_id);if(k)k.gebannt=true;
+       __store.tresor_zugang=__store.tresor_zugang.filter(x=>x.user_id!==z.user_id);});
+     __save();return{gesperrt:aktive,nachgearbeitet:alle.length};
+   }
+   if(aktion==="status"){
+     const a=vertretungen().find(z=>z.aktiv)||null;let v=null;
+     if(a){const k=__store.tresor_zugang.find(x=>x.user_id===a.user_id)||null;
+       v={user_id:a.user_id,email:a.email||null,aktiv:true,angelegt_am:a.erstellt_am||null,pw_wechsel_offen:a.muss_pw_aendern===true,briefkasten:!!k,pruefcode:k?k.pruefcode:null};}
+     const frueher=vertretungen().filter(z=>!z.aktiv).map(z=>({email:z.email||null,gesperrt_am:z.gesperrt_am||null}))
+       .sort((x,y)=>String(y.gesperrt_am||"").localeCompare(String(x.gesperrt_am||"")));
+     return{data:{ok:true,vertretung:v,frueher:frueher},error:null};
+   }
+   if(aktion==="sperren"){
+     const g=sperren(),n=g.gesperrt.length;
+     const d={ok:true,aktion:aktion,gesperrt:n,email:n?g.gesperrt[n-1].email:null,nachgearbeitet:g.nachgearbeitet,probleme:[]};
+     if(!n)d.hinweis="Es gab keine aktive Vertretung.";
+     return{data:d,error:null};
+   }
+   if(aktion==="wechseln"){
+     const email=String(body.email||"").trim().toLowerCase();
+     if(!email)return fnFehler(400,"E-Mail fehlt.");
+     if(email.length>254)return fnFehler(400,"E-Mail ist zu lang.");
+     const m=/^([a-z0-9](?:[a-z0-9._%+-]{0,62}[a-z0-9])?)@((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z]{2,24})$/.exec(email);
+     if(!m||m[1].indexOf("..")>=0)return fnFehler(400,"E-Mail ist ungueltig.");
+     if(m[2]==="ma.zig.invalid"||/[.]ma[.]zig[.]invalid$/.test(m[2]))return fnFehler(400,"Diese E-Mail-Art ist fuer Mitarbeiter-Zugaenge reserviert.");
+     const konto=__store.__konten.find(k=>k.email===email)||null;
+     let reaktivieren=null;
+     if(konto){
+       const az=adminZeileVon(konto.id);
+       if(az&&az.rolle==="disponent"&&az.aktiv===true)return fnFehler(409,"Diese E-Mail gehoert bereits zur aktiven Vertretung.");
+       if(!az||az.rolle!=="disponent"||az.aktiv!==false)return fnFehler(409,"Zu dieser E-Mail gibt es schon ein Anmeldekonto (Mitarbeiter oder Admin). Bitte eine andere E-Mail verwenden.");
+       // fruehere Vertretung: Schluessel-Kopie noch in der Tresor-Huelle (v2)? Dann 409 kopie_im_tresor
+       const zeile=(__store.app_dateien||[]).find(x=>x.schluessel==="stammliste_tresor");
+       if(zeile&&zeile.inhalt_base64){
+         let h=null;
+         try{h=JSON.parse(atob(zeile.inhalt_base64));}catch(e){return fnFehler(500,"Interner Fehler (Tresor-Huelle unlesbar).");}
+         if(h&&h.v===2&&Array.isArray(h.zugaenge)&&h.zugaenge.some(x=>x&&x.an===konto.id)){
+           return fnFehler(409,"Im Tresor liegt noch eine Schluessel-Kopie dieser frueheren Vertretung. Bitte zuerst in der App den Schluessel wechseln, dann erneut versuchen.",{grund:"kopie_im_tresor"});
+         }
+       }
+       reaktivieren=az;
+     }
+     const alt=sperren();
+     // Startpasswort: zufaellig, 20 Zeichen (nur Vorschau, wird nirgends geloggt)
+     const zeichen="abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789-_.!?#+*";
+     const zz=new Uint8Array(20);crypto.getRandomValues(zz);
+     let pw="";for(let i=0;i<20;i++)pw+=zeichen[zz[i]%zeichen.length];
+     pw=pw.slice(0,16)+"aZ7#";
+     if(reaktivieren){
+       // wie die echte Function: Bann weg, neues Startpasswort, Briefkasten geloescht, Passwortwechsel Pflicht
+       konto.__pw=pw;konto.gebannt=false;
+       __store.tresor_zugang=__store.tresor_zugang.filter(x=>x.user_id!==konto.id);
+       Object.assign(reaktivieren,{aktiv:true,gesperrt_am:null,muss_pw_aendern:true});
+       __save();__LOG.push("vertretung reaktiviert "+konto.id);
+       return{data:{ok:true,aktion:aktion,reaktiviert:true,user_id:konto.id,email:email,startpasswort:pw,alte_gesperrt:alt.gesperrt.some(z=>z.user_id!==konto.id),probleme:[]},error:null};
+     }
+     const id="vorschau-vertretung-"+(++folge);
+     __store.__konten.push({id:id,email:email,__pw:pw,gebannt:false});
+     __store.admins.push({user_id:id,rolle:"disponent",aktiv:true,gesperrt_am:null,email:email,erstellt_am:new Date().toISOString(),muss_pw_aendern:true});
+     __save();__LOG.push("vertretung angelegt "+id);
+     return{data:{ok:true,aktion:aktion,reaktiviert:false,user_id:id,email:email,startpasswort:pw,alte_gesperrt:alt.gesperrt.length>0,probleme:[]},error:null};
+   }
+   return fnFehler(400,"Unbekannte Aktion.");
+ }
+ function sitzungSetzen(uid){try{localStorage.setItem("__fake_sitzung",uid);}catch(e){}}
+ function sitzungVon(uid){if(!uid)return null;const k=(__store.__konten||[]).find(x=>x.id===uid);return{user:k?{id:uid,email:k.email}:{id:uid}};}
  const client={
   auth:{
-    getSession:()=>Promise.resolve({data:{session:{user:{id:"vorschau-admin-0001"}}},error:null}),
-    getUser:()=>Promise.resolve({data:{user:{id:"vorschau-admin-0001"}},error:null}),
-    signInWithPassword:()=>Promise.resolve({data:{},error:null}),
-    signOut:()=>Promise.resolve({error:null})
+    // Mitarbeiter-Vorschau (__fake_als): wie bisher immer angemeldet
+    getSession:()=>Promise.resolve({data:{session:ALS?sitzungVon(ADMIN_ID):sitzungVon(aktUid())},error:null}),
+    getUser:()=>{const uid=ALS?ADMIN_ID:aktUid();return Promise.resolve(uid?{data:{user:{id:uid}},error:null}:{data:{user:null},error:{message:"Auth session missing!"}});},
+    signInWithPassword:(o)=>{
+      const email=String((o&&o.email)||"").trim().toLowerCase(),pw=String((o&&o.password)||"");
+      if(ALS||/@ma[.]zig[.]invalid$/.test(email))return Promise.resolve({data:{},error:null}); // Mitarbeiter-Maske wie bisher
+      const k=(__store.__konten||[]).find(x=>x.email===email);
+      if(!k||k.__pw!==pw||k.gebannt)return Promise.resolve({data:{user:null,session:null},error:{message:"Invalid login credentials"}});
+      sitzungSetzen(k.id);return Promise.resolve({data:{user:{id:k.id},session:sitzungVon(k.id)},error:null});
+    },
+    updateUser:(o)=>{const k=(__store.__konten||[]).find(x=>x.id===aktUid());if(k&&o&&o.password){k.__pw=o.password;__save();}return Promise.resolve({data:{user:k?{id:k.id}:null},error:k?null:{message:"Auth session missing!"}});},
+    signOut:()=>{if(!ALS)sitzungSetzen("");return Promise.resolve({error:null});}
   },
   from:builder,
   rpc:(n,a)=>Promise.resolve(rpc(n,a)),

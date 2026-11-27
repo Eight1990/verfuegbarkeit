@@ -15,7 +15,12 @@ function neuerServer() {
   const s = {
     employees: [],
     users: [],
-    admins: [{ user_id: "admin-1" }],
+    admins: [
+      { user_id: "admin-1", aktiv: true, rolle: "admin" },
+      { user_id: "u-dispo", aktiv: true, rolle: "disponent" },
+      { user_id: "u-dispo-alt", aktiv: false, rolle: "disponent" },
+      { user_id: "u-dispo-pw", aktiv: true, rolle: "disponent", muss_pw_aendern: true }
+    ],
     rpcAufrufe: [],
     folge: 0
   };
@@ -55,6 +60,9 @@ function neuerServer() {
     auth: {
       getUser(token) {
         if (token === "admin-token") return Promise.resolve({ data: { user: { id: "admin-1" } }, error: null });
+        if (token === "dispo-token") return Promise.resolve({ data: { user: { id: "u-dispo" } }, error: null });
+        if (token === "dispo-pw-token") return Promise.resolve({ data: { user: { id: "u-dispo-pw" } }, error: null });
+        if (token === "dispo-alt-token") return Promise.resolve({ data: { user: { id: "u-dispo-alt" } }, error: null });
         if (token === "ma-token") return Promise.resolve({ data: { user: { id: "u-ma" } }, error: null });
         return Promise.resolve({ data: { user: null }, error: { message: "invalid" } });
       },
@@ -120,6 +128,12 @@ function pruefe(name, bedingung, info) {
     pruefe("ohne Anmeldung: 401", r.status === 401 && r.daten.fehler === "Nicht angemeldet.", r);
     r = await rufe(h, { aktion: "anlegen", personalnummer: "9001", passwort: PW }, "ma-token");
     pruefe("Mitarbeiter statt Admin: 403", r.status === 403, r);
+    r = await rufe(h, { aktion: "anlegen", personalnummer: "9001", passwort: PW }, "dispo-alt-token");
+    pruefe("gesperrter Disponent: 403", r.status === 403 && !s.employees.length, r);
+    r = await rufe(h, { aktion: "anlegen", personalnummer: "9001", passwort: PW }, "dispo-pw-token");
+    pruefe("Disponent mit offenem Passwortwechsel: 403", r.status === 403 && !s.employees.length, r);
+    r = await rufe(h, { aktion: "anlegen", personalnummer: "9001", passwort: PW }, "dispo-token");
+    pruefe("aktiver Disponent darf anlegen", r.status === 200 && r.daten.ok === true, r);
     r = await rufe(h, { aktion: "irgendwas" }, "admin-token");
     pruefe("unbekannte Aktion: 400", r.status === 400, r);
   }

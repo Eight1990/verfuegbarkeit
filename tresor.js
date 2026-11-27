@@ -372,7 +372,382 @@
     return inhaltBauen(obj.profile, obj.zuordnung, obj.quelle, undefined, obj.minijob);
   }
 
+  // ======================= Tresor v2 (seit 26.11.2026, Vertretung) =======================
+  // Additiv: v1 (oben) bleibt unveraendert lesbar und schreibbar. v2 entsteht nur durch den
+  // ausdruecklichen Schritt umstellenV1 (Knopf des Haupt-Admins), nie automatisch.
+  //
+  // Huelle v2:
+  //   { v: 2, gen: <b64 16 Byte>, zugaenge: [Zugang…], iv, ct, updated_at, by }
+  //   Zugang "pw" (Haupt-Admin, genau einer, an = "admin"):
+  //     { an: "admin", typ: "pw", kdf: {name,hash,iter}, salt, iv, ct }
+  //     ct = Datenschluessel, AES-GCM mit dem Passwort-Schluessel (schluesselAbleiten) – derselbe
+  //     Schluesseltyp wie in v1, darum passen auf Geraeten gemerkte Schluessel weiter.
+  //   Zugang "pk" (Vertretung, an = Auth-user_id):
+  //     { an: <uuid>, typ: "pk", epk: {kty,crv,x,y}, salt, iv, ct }
+  //     ct = Datenschluessel, AES-GCM mit HKDF(ECDH(ephemer, oeffentlicher Schluessel der Vertretung)).
+  //   Der Inhalt ist mit dem Datenschluessel (AES-GCM-256) verschluesselt. AAD des Inhalts bindet
+  //   v, gen, die sortierte Liste der Zugaenge, iv, updated_at, by; AAD jedes Zugangs bindet gen, an, typ
+  //   und seine Parameter. Wer in der Datenbank einen Zugang entfernt, vertauscht oder alte Kopien
+  //   einsetzt, bekommt einen Pruef-Fehler.
+  // Zugang zum Oeffnen ("zugang"):
+  //   - Haupt-Admin: der Passwort-Schluessel (CryptoKey aus schluesselAbleiten, wie in v1)
+  //   - Vertretung:  { an: <uuid>, privat: <CryptoKey ECDH privat aus privatOeffnen> }
+  var VERSION2 = 2;
+  var GEN_BYTES = 16;
+  var DEK_BYTES = 32;
+  var ADMIN_ID = "admin";
+  var ZUGAENGE_MAX = 5;
+  var HUELLE2_FELDER = ["v", "gen", "zugaenge", "iv", "ct", "updated_at", "by"];
+  var ZUGANG_PW_FELDER = ["an", "typ", "kdf", "salt", "iv", "ct"];
+  var ZUGANG_PK_FELDER = ["an", "typ", "epk", "fp", "salt", "iv", "ct"];
+  var FP_MUSTER = /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/;
+  var AN_MUSTER = /^(admin|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+  var B64URL_32 = /^[A-Za-z0-9_-]{43}$/;
+  var B32 = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // ohne I, O, 0, 1 (am Telefon verwechselbar)
+  var FEHLER_KEIN_ZUGANG = "Für dieses Konto ist der Tresor noch nicht freigegeben. Bitte Max um die Freigabe.";
+  var FEHLER_ZUGANG_UNGUELTIG = "Die Tresor-Freigabe dieses Kontos ist nicht mehr gültig. Bitte Max um eine neue Freigabe.";
+  var FEHLER_NUR_HAUPTADMIN = "Nur der Haupt-Admin (Tresor-Passwort) darf das.";
+
+  function zufall(n) {
+    if (!webcrypto || !webcrypto.getRandomValues) throw new Error("Zufallszahlen sind in diesem Browser nicht verfügbar.");
+    return webcrypto.getRandomValues(new Uint8Array(n));
+  }
+  function felderGenau(o, erlaubt, wo) {
+    if (!o || typeof o !== "object" || Array.isArray(o)) throw new Error("Tresor beschädigt: " + wo + " fehlt.");
+    var fremd = Object.keys(o).filter(function (k) { return erlaubt.indexOf(k) < 0; });
+    if (fremd.length) throw new Error("Tresor beschädigt: unerwartete Felder in " + wo + " (" + fremd.join(", ") + ").");
+  }
+  function b64Laenge(text, n, wo) {
+    if (vonB64(text).length !== n) throw new Error("Tresor beschädigt: " + wo + " hat die falsche Länge.");
+    return text;
+  }
+  function jwkSauber(jwk) {
+    if (!jwk || typeof jwk !== "object" || jwk.kty !== "EC" || jwk.crv !== "P-256" ||
+        !B64URL_32.test(String(jwk.x)) || !B64URL_32.test(String(jwk.y))) {
+      throw new Error("Tresor: ungültiger öffentlicher Schlüssel.");
+    }
+    return { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y };
+  }
+  function zugangIstAdmin(zugang) { return !!zugang && zugang.type === "secret"; }
+  function zugangIstPk(zugang) {
+    return !!zugang && typeof zugang.an === "string" && AN_MUSTER.test(zugang.an) && zugang.an !== ADMIN_ID &&
+      !!zugang.privat && zugang.privat.type === "private";
+  }
+
+  function huelle2Lesen(eingabe) {
+    var h = eingabe;
+    if (typeof h === "string") {
+      try { h = JSON.parse(h); } catch (_) { throw new Error("Tresor beschädigt: kein gültiges JSON."); }
+    }
+    felderGenau(h, HUELLE2_FELDER, "Hülle");
+    if (h.v !== VERSION2) throw new Error("Tresor-Format v" + h.v + " ist kein v2.");
+    b64Laenge(h.gen, GEN_BYTES, "Generation");
+    if (!Array.isArray(h.zugaenge) || h.zugaenge.length < 1 || h.zugaenge.length > ZUGAENGE_MAX) {
+      throw new Error("Tresor beschädigt: Zugangsliste ungültig.");
+    }
+    var gesehen = {};
+    var zugaenge = h.zugaenge.map(function (z) {
+      if (!z || typeof z !== "object" || !AN_MUSTER.test(String(z.an))) throw new Error("Tresor beschädigt: Zugang ohne gültige Kennung.");
+      if (gesehen[z.an]) throw new Error("Tresor beschädigt: Zugang doppelt.");
+      gesehen[z.an] = true;
+      if (z.an === ADMIN_ID) {
+        felderGenau(z, ZUGANG_PW_FELDER, "Zugang admin");
+        if (z.typ !== "pw") throw new Error("Tresor beschädigt: Zugang admin hat den falschen Typ.");
+        if (!z.kdf || z.kdf.name !== KDF.name || z.kdf.hash !== KDF.hash) throw new Error("Tresor beschädigt: unbekanntes Schlüsselverfahren.");
+        iterPruefen(z.kdf.iter);
+        return { an: ADMIN_ID, typ: "pw", kdf: { name: KDF.name, hash: KDF.hash, iter: z.kdf.iter },
+          salt: b64Laenge(z.salt, SALZ_BYTES, "Salz"), iv: b64Laenge(z.iv, IV_BYTES, "IV"),
+          ct: b64Laenge(z.ct, DEK_BYTES + 16, "Schlüssel-Kopie") };
+      }
+      felderGenau(z, ZUGANG_PK_FELDER, "Zugang");
+      if (z.typ !== "pk") throw new Error("Tresor beschädigt: Zugang hat den falschen Typ.");
+      if (!FP_MUSTER.test(String(z.fp))) throw new Error("Tresor beschädigt: Fingerabdruck des Zugangs fehlt.");
+      return { an: z.an, typ: "pk", epk: jwkSauber(z.epk), fp: z.fp,
+        salt: b64Laenge(z.salt, SALZ_BYTES, "Salz"), iv: b64Laenge(z.iv, IV_BYTES, "IV"),
+        ct: b64Laenge(z.ct, DEK_BYTES + 16, "Schlüssel-Kopie") };
+    });
+    if (!gesehen[ADMIN_ID]) throw new Error("Tresor beschädigt: Zugang des Haupt-Admins fehlt.");
+    b64Laenge(h.iv, IV_BYTES, "IV");
+    if (typeof h.ct !== "string" || vonB64(h.ct).length < 16) throw new Error("Tresor beschädigt: Chiffrat fehlt.");
+    if (typeof h.updated_at !== "string" || isNaN(Date.parse(h.updated_at))) throw new Error("Tresor beschädigt: Zeitstempel fehlt.");
+    if (h.by !== undefined && typeof h.by !== "string") throw new Error("Tresor beschädigt: Autor-Feld ungültig.");
+    zugaenge.sort(function (a, b) { return a.an < b.an ? -1 : a.an > b.an ? 1 : 0; });
+    return { v: VERSION2, gen: h.gen, zugaenge: zugaenge, iv: h.iv, ct: h.ct, updated_at: h.updated_at, by: h.by || "" };
+  }
+
+  function aad2Inhalt(h) {
+    return textZuBytes([KENNUNG, "inhalt", String(VERSION2), h.gen,
+      h.zugaenge.map(function (z) { return z.an + ":" + z.typ; }).join(","), h.iv, h.updated_at, h.by || ""].join("\n"));
+  }
+  function aad2Zugang(gen, z) {
+    var teile = [KENNUNG, "zugang", gen, z.an, z.typ, z.salt, z.iv];
+    if (z.typ === "pw") teile.push(z.kdf.name, z.kdf.hash, String(z.kdf.iter));
+    else teile.push(z.epk.x, z.epk.y, z.fp);
+    return textZuBytes(teile.join("\n"));
+  }
+  async function aesGcm(art, key, iv, aad, daten) {
+    var r = await subtle()[art]({ name: "AES-GCM", iv: iv, additionalData: aad, tagLength: 128 }, key, daten);
+    return new Uint8Array(r);
+  }
+  async function dekImport(roh) {
+    return subtle().importKey("raw", roh, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+  }
+  async function pkSchluessel(eigenPrivat, fremdOeffentlich, salz, gen, an) {
+    var s = subtle();
+    var bits = await s.deriveBits({ name: "ECDH", public: fremdOeffentlich }, eigenPrivat, 256);
+    var basis = await s.importKey("raw", bits, "HKDF", false, ["deriveKey"]);
+    return s.deriveKey({ name: "HKDF", hash: "SHA-256", salt: salz, info: textZuBytes([KENNUNG, "zugang", gen, an].join("\n")) },
+      basis, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  async function oeffentlichImport(jwk) {
+    return subtle().importKey("jwk", jwkSauber(jwk), { name: "ECDH", namedCurve: "P-256" }, true, []);
+  }
+
+  async function zugangPwBauen(kek, salzB64, iter, gen, dekRoh) {
+    b64Laenge(salzB64, SALZ_BYTES, "Salz");
+    var z = { an: ADMIN_ID, typ: "pw", kdf: { name: KDF.name, hash: KDF.hash, iter: iterPruefen(iter) },
+      salt: salzB64, iv: b64(zufall(IV_BYTES)), ct: "" };
+    z.ct = b64(await aesGcm("encrypt", kek, vonB64(z.iv), aad2Zugang(gen, z), dekRoh));
+    return z;
+  }
+  async function zugangPkBauen(an, oeffentlichJwk, gen, dekRoh) {
+    if (!AN_MUSTER.test(String(an)) || an === ADMIN_ID) throw new Error("Tresor: ungültige Konto-Kennung für die Freigabe.");
+    var empfaenger = await oeffentlichImport(oeffentlichJwk);
+    var eph = await subtle().generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+    var epk = jwkSauber(await subtle().exportKey("jwk", eph.publicKey));
+    var salz = zufall(SALZ_BYTES);
+    // fp = Pruefcode des Empfaenger-Schluessels (per Telefon verglichen), in der AAD gebunden
+    var z = { an: an, typ: "pk", epk: epk, fp: await pruefcode(oeffentlichJwk), salt: b64(salz), iv: b64(zufall(IV_BYTES)), ct: "" };
+    var wk = await pkSchluessel(eph.privateKey, empfaenger, salz, gen, an);
+    z.ct = b64(await aesGcm("encrypt", wk, vonB64(z.iv), aad2Zugang(gen, z), dekRoh));
+    return z;
+  }
+
+  // Datenschluessel (Rohbytes) aus der Huelle holen. Aufrufer setzt die Bytes danach auf 0.
+  async function dekOeffnen(zugang, h) {
+    var z, wk;
+    if (zugangIstAdmin(zugang)) {
+      z = h.zugaenge.filter(function (x) { return x.an === ADMIN_ID; })[0];
+      wk = zugang;
+    } else if (zugangIstPk(zugang)) {
+      z = h.zugaenge.filter(function (x) { return x.an === zugang.an; })[0];
+      if (!z) throw new Error(FEHLER_KEIN_ZUGANG);
+      wk = await pkSchluessel(zugang.privat, await oeffentlichImport(z.epk), vonB64(z.salt), h.gen, z.an);
+    } else {
+      throw new Error("Tresor: unbekannter Zugang.");
+    }
+    try {
+      return await aesGcm("decrypt", wk, vonB64(z.iv), aad2Zugang(h.gen, z), vonB64(z.ct));
+    } catch (_) {
+      throw new Error(zugangIstAdmin(zugang) ? FEHLER_PASSWORT : FEHLER_ZUGANG_UNGUELTIG);
+    }
+  }
+  async function inhalt2Schreiben(dekRoh, h, klartext, meta) {
+    var inhalt = inhaltPruefen(klartext);
+    h.iv = b64(zufall(IV_BYTES));
+    h.updated_at = (meta && meta.updated_at) || new Date().toISOString();
+    h.by = (meta && meta.by) || "";
+    h.zugaenge.sort(function (a, b) { return a.an < b.an ? -1 : a.an > b.an ? 1 : 0; });
+    h.ct = b64(await aesGcm("encrypt", await dekImport(dekRoh), vonB64(h.iv), aad2Inhalt(h), textZuBytes(JSON.stringify(inhalt))));
+    return huelle2Lesen(h);
+  }
+  async function inhalt2Lesen(dekRoh, h) {
+    var klar;
+    try { klar = await aesGcm("decrypt", await dekImport(dekRoh), vonB64(h.iv), aad2Inhalt(h), vonB64(h.ct)); }
+    catch (_) { throw new Error("Tresor beschädigt oder verändert: Inhalt lässt sich nicht prüfen."); }
+    var obj;
+    try { obj = JSON.parse(bytesZuText(klar)); }
+    catch (_) { throw new Error("Tresor beschädigt: Inhalt ist kein gültiges JSON."); }
+    return inhaltPruefen(obj);
+  }
+
+  // Neuer v2-Tresor: frischer Datenschluessel, nur der Zugang des Haupt-Admins.
+  async function huelle2Neu(kek, salzB64, iter, klartext, meta) {
+    if (!zugangIstAdmin(kek)) throw new Error(FEHLER_NUR_HAUPTADMIN);
+    var gen = b64(zufall(GEN_BYTES));
+    var dek = zufall(DEK_BYTES);
+    try {
+      var h = { v: VERSION2, gen: gen, zugaenge: [await zugangPwBauen(kek, salzB64, iter, gen, dek)], iv: "", ct: "", updated_at: "", by: "" };
+      return await inhalt2Schreiben(dek, h, klartext, meta);
+    } finally { dek.fill(0); }
+  }
+
+  // Ausdruecklicher Schritt v1 -> v2. Gibt die alte Huelle zur Sicherung mit zurueck.
+  // Derselbe Passwort-Schluessel (Salz, Runden) schuetzt danach die Admin-Kopie: gemerkte Geraete-Schluessel passen weiter.
+  async function umstellenV1(kek, huelleV1, meta) {
+    var alt = huelleLesen(huelleV1);
+    var inhalt = await entschluesseln(kek, alt);
+    var neu = await huelle2Neu(kek, alt.salt, alt.kdf.iter, inhalt, meta);
+    return { huelle: neu, alt: alt };
+  }
+
+  async function entschluesseln2(zugang, huelle) {
+    var h = huelle2Lesen(huelle);
+    var dek = await dekOeffnen(zugang, h);
+    try { return await inhalt2Lesen(dek, h); } finally { dek.fill(0); }
+  }
+
+  // Inhalt neu speichern (Haupt-Admin ODER Vertretung). Zugaenge und Generation bleiben.
+  async function verschluesseln2(zugang, huelle, klartext, meta) {
+    var h = huelle2Lesen(huelle);
+    var dek = await dekOeffnen(zugang, h);
+    try { return await inhalt2Schreiben(dek, h, klartext, meta); } finally { dek.fill(0); }
+  }
+
+  // Schluesselwechsel (Rotation, nur Haupt-Admin): neuer Datenschluessel, neue Generation, Admin-Kopie mit
+  // kekNeu (bei Passwortwechsel das neue Passwort, sonst derselbe Schluessel). So kann auch ein frueher
+  // kopierter Datenschluessel neue Staende nicht lesen.
+  // behalten: [{ an, oeffentlich }] – Vertretungen, die ihren Zugang behalten. Ihr oeffentlicher Schluessel muss
+  // zum Fingerabdruck (fp) ihrer bisherigen Kopie passen, den Max per Telefon bestaetigt hat; sonst Abbruch.
+  async function rotieren(kekAlt, huelle, kekNeu, salzNeuB64, iter, behalten, meta) {
+    if (!zugangIstAdmin(kekAlt) || !zugangIstAdmin(kekNeu)) throw new Error(FEHLER_NUR_HAUPTADMIN);
+    var h = huelle2Lesen(huelle);
+    var dekAlt = await dekOeffnen(kekAlt, h);
+    var inhalt;
+    try { inhalt = await inhalt2Lesen(dekAlt, h); } finally { dekAlt.fill(0); }
+    var liste = Array.isArray(behalten) ? behalten : [];
+    for (var i = 0; i < liste.length; i++) {
+      var alt = h.zugaenge.filter(function (z) { return z.an === liste[i].an && z.typ === "pk"; })[0];
+      if (!alt) throw new Error("Tresor: Für " + liste[i].an + " gibt es keine bisherige Freigabe.");
+      if (alt.fp !== await pruefcode(liste[i].oeffentlich)) {
+        throw new Error("Der Schlüssel der Vertretung hat sich geändert. Sie muss neu freigegeben werden (Prüfcode am Telefon).");
+      }
+    }
+    var gen = b64(zufall(GEN_BYTES));
+    var dek = zufall(DEK_BYTES);
+    try {
+      var zugaenge = [await zugangPwBauen(kekNeu, salzNeuB64, iter, gen, dek)];
+      for (var k = 0; k < liste.length; k++) zugaenge.push(await zugangPkBauen(liste[k].an, liste[k].oeffentlich, gen, dek));
+      var neu = { v: VERSION2, gen: gen, zugaenge: zugaenge, iv: "", ct: "", updated_at: "", by: "" };
+      return await inhalt2Schreiben(dek, neu, inhalt, meta);
+    } finally { dek.fill(0); }
+  }
+
+  // Passwort des Haupt-Admins wechseln = Rotation mit neuem Passwort-Schluessel.
+  async function passwortWechseln2(kekAlt, huelle, kekNeu, salzNeuB64, iter, behalten, meta) {
+    return rotieren(kekAlt, huelle, kekNeu, salzNeuB64, iter, behalten, meta);
+  }
+
+  // Freigabe: Kopie des Datenschluessels fuer die Vertretung ablegen (nur Haupt-Admin).
+  // Andere Vertretungs-Kopien duerfen dabei nicht mehr existieren (vorher entziehen = rotieren).
+  async function zugangHinzufuegen(kek, huelle, an, oeffentlichJwk, meta) {
+    if (!zugangIstAdmin(kek)) throw new Error(FEHLER_NUR_HAUPTADMIN);
+    if (!AN_MUSTER.test(String(an)) || an === ADMIN_ID) throw new Error("Tresor: ungültige Konto-Kennung für die Freigabe.");
+    var h = huelle2Lesen(huelle);
+    if (h.zugaenge.some(function (x) { return x.typ === "pk" && x.an !== an; })) {
+      throw new Error("Tresor: Es gibt noch den Schlüssel einer früheren Vertretung. Bitte zuerst den Tresor-Schlüssel wechseln.");
+    }
+    var dek = await dekOeffnen(kek, h);
+    try {
+      var inhalt = await inhalt2Lesen(dek, h);
+      var z = await zugangPkBauen(an, oeffentlichJwk, h.gen, dek);
+      h.zugaenge = h.zugaenge.filter(function (x) { return x.an !== an; }).concat([z]);
+      if (h.zugaenge.length > ZUGAENGE_MAX) throw new Error("Tresor: zu viele Zugänge.");
+      return await inhalt2Schreiben(dek, h, inhalt, meta);
+    } finally { dek.fill(0); }
+  }
+
+  // Entziehen = Rotation ohne Vertretung.
+  async function zugangEntziehen(kek, huelle, meta) {
+    var admin = huelle2Lesen(huelle).zugaenge.filter(function (z) { return z.an === ADMIN_ID; })[0];
+    return rotieren(kek, huelle, kek, admin.salt, admin.kdf.iter, [], meta);
+  }
+
+  // Fingerabdruck (Pruefcode) der Kopie fuer eine Kennung, oder null
+  function zugangFingerabdruck(huelle, an) {
+    var z = huelle2Lesen(huelle).zugaenge.filter(function (x) { return x.an === an && x.typ === "pk"; })[0];
+    return z ? z.fp : null;
+  }
+
+  function zugaengeListe(huelle) {
+    return huelle2Lesen(huelle).zugaenge.map(function (z) { return { an: z.an, typ: z.typ }; });
+  }
+
+  // ---------- Schluesselpaar der Vertretung ----------
+  async function pruefcode(oeffentlichJwk) {
+    var j = jwkSauber(oeffentlichJwk);
+    var d = new Uint8Array(await subtle().digest("SHA-256", textZuBytes([KENNUNG, "pruefcode", j.crv, j.x, j.y].join("\n"))));
+    // 60 Bit = 12 Zeichen zu je 5 Bit
+    var bits = "";
+    for (var i = 0; i < 8; i++) bits += ("00000000" + d[i].toString(2)).slice(-8);
+    var code = "";
+    for (var k = 0; k < 12; k++) code += B32[parseInt(bits.slice(k * 5, k * 5 + 5), 2)];
+    return code.slice(0, 4) + "-" + code.slice(4, 8) + "-" + code.slice(8, 12);
+  }
+  function aadPrivat(oeff, v) {
+    return textZuBytes([KENNUNG, "privat", String(v.kdf.iter), v.salt, v.iv, oeff.x, oeff.y].join("\n"));
+  }
+  function verpacktLesen(v) {
+    felderGenau(v, ["v", "kdf", "salt", "iv", "ct"], "privater Schlüssel");
+    if (v.v !== 1 || !v.kdf || v.kdf.name !== KDF.name || v.kdf.hash !== KDF.hash) throw new Error("Tresor: privater Schlüssel hat ein unbekanntes Format.");
+    iterPruefen(v.kdf.iter);
+    b64Laenge(v.salt, SALZ_BYTES, "Salz");
+    b64Laenge(v.iv, IV_BYTES, "IV");
+    if (typeof v.ct !== "string" || vonB64(v.ct).length < 32) throw new Error("Tresor: privater Schlüssel fehlt.");
+    return { v: 1, kdf: { name: KDF.name, hash: KDF.hash, iter: v.kdf.iter }, salt: v.salt, iv: v.iv, ct: v.ct };
+  }
+
+  // Erstes Anmelden der Vertretung: Schluesselpaar im Browser erzeugen; der private Teil wird mit
+  // ihrem eigenen Tresor-Passwort verschluesselt (Server und Haupt-Admin koennen ihn nicht lesen).
+  async function schluesselpaarNeu(passwort, iter) {
+    var meldung = passwortPruefen(passwort);
+    if (meldung) throw new Error(meldung);
+    var s = subtle();
+    var paar = await s.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+    var oeff = jwkSauber(await s.exportKey("jwk", paar.publicKey));
+    var pkcs8 = new Uint8Array(await s.exportKey("pkcs8", paar.privateKey));
+    try {
+      var salz = salzNeu();
+      var it = iterPruefen(iter || KDF.iter);
+      var kek = await schluesselAbleiten(passwort, salz, it);
+      var v = { v: 1, kdf: { name: KDF.name, hash: KDF.hash, iter: it }, salt: b64(salz), iv: b64(zufall(IV_BYTES)), ct: "" };
+      v.ct = b64(await aesGcm("encrypt", kek, vonB64(v.iv), aadPrivat(oeff, v), pkcs8));
+      var privat = await s.importKey("pkcs8", pkcs8, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
+      return { oeffentlich: oeff, privat_verpackt: v, pruefcode: await pruefcode(oeff), privat: privat };
+    } finally { pkcs8.fill(0); }
+  }
+
+  async function privatOeffnen(passwort, oeffentlichJwk, verpackt) {
+    var oeff = jwkSauber(oeffentlichJwk);
+    var v = verpacktLesen(verpackt);
+    var kek = await schluesselAbleiten(passwort, vonB64(v.salt), v.kdf.iter);
+    var pkcs8;
+    try { pkcs8 = await aesGcm("decrypt", kek, vonB64(v.iv), aadPrivat(oeff, v), vonB64(v.ct)); }
+    catch (_) { throw new Error("Tresor-Passwort falsch."); }
+    try { return await subtle().importKey("pkcs8", pkcs8, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]); }
+    finally { pkcs8.fill(0); }
+  }
+
+  // Liest v1 und v2 (fuer die kuenftige App-Version). huelleDekodieren bleibt bewusst nur v1.
+  function huelleDekodierenAlle(base64Text) {
+    var roh;
+    try { roh = JSON.parse(bytesZuText(vonB64(base64Text))); }
+    catch (_) { throw new Error("Tresor beschädigt: kein gültiges JSON."); }
+    return roh && roh.v === VERSION2 ? huelle2Lesen(roh) : huelleLesen(roh);
+  }
+  function huelle2Kodieren(huelle) { return b64(textZuBytes(JSON.stringify(huelle2Lesen(huelle)))); }
+
   return {
+    VERSION2: VERSION2,
+    ADMIN_ID: ADMIN_ID,
+    FEHLER_KEIN_ZUGANG: FEHLER_KEIN_ZUGANG,
+    FEHLER_ZUGANG_UNGUELTIG: FEHLER_ZUGANG_UNGUELTIG,
+    huelle2Lesen: huelle2Lesen,
+    huelle2Neu: huelle2Neu,
+    umstellenV1: umstellenV1,
+    entschluesseln2: entschluesseln2,
+    verschluesseln2: verschluesseln2,
+    passwortWechseln2: passwortWechseln2,
+    zugangHinzufuegen: zugangHinzufuegen,
+    zugangEntziehen: zugangEntziehen,
+    rotieren: rotieren,
+    zugangFingerabdruck: zugangFingerabdruck,
+    zugaengeListe: zugaengeListe,
+    pruefcode: pruefcode,
+    schluesselpaarNeu: schluesselpaarNeu,
+    privatOeffnen: privatOeffnen,
+    huelleDekodierenAlle: huelleDekodierenAlle,
+    huelle2Kodieren: huelle2Kodieren,
     VERSION: VERSION,
     KDF: KDF,
     PASSWORT_MIN: PASSWORT_MIN,

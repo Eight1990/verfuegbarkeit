@@ -18,7 +18,16 @@
 --  10. Push-Abos (Migration 0017) nur eigene sichtbar, nur ueber Funktionen
 --      schreibbar, nur an Google/Apple/Mozilla-Adressen, Erinnerung nur an
 --      Personen ohne Abgabe und nie doppelt, Deaktivierte ohne Abos.
---  11. die Abgabe fuer eine Person (Migration 0019) nur Admins erlaubt ist.
+--  11. Vertretung (Migration 0018): neue Spalten in admins, hoechstens eine
+--      aktive Vertretung, is_admin() beachtet "aktiv", is_hauptadmin(),
+--      Tresor-Zeile loescht nur der Haupt-Admin, Briefkasten tresor_zugang
+--      nur fuer die aktive Vertretung selbst und den Haupt-Admin; die
+--      Vertretung darf die Tresor-Huelle nicht anlegen, nicht auf v1
+--      zuruecksetzen und gen/zugaenge nicht aendern (Schutz-Trigger);
+--      jedes Update/Delete der Tresor-Zeile sichert den alten Stand in
+--      app_dateien_historie (max. 20, lesbar nur fuer den Haupt-Admin).
+--  12. die Abgabe fuer eine Person (Migration 0019) nur Admins erlaubt ist
+--      (Haupt-Admin oder aktive Vertretung, is_admin() aus 0018).
 --
 -- VORHER: es muessen mindestens ZWEI aktive Personalnummern angelegt sein.
 --         Am einfachsten: im Admin-Bereich die Datei
@@ -62,6 +71,9 @@ declare
   v_json      json;
   v_zahl2     int;
   v_frist_push timestamptz;
+  v_haupt     uuid;
+  v_bool      boolean;
+  v_h         jsonb;
   v_nr        int := 0;
 begin
   -- ------------------------------------------------------------------
@@ -410,7 +422,8 @@ begin
 
   -- A fuer diesen Test kurz zum Admin machen (wird am Ende zurueckgerollt)
   execute 'reset role';
-  insert into public.admins (user_id) values (v_a_user) on conflict do nothing;
+  -- (rolle/aktiv ab 0018 ausdruecklich: Haupt-Admin, aktiv)
+  insert into public.admins (user_id, rolle, aktiv) values (v_a_user, 'admin', true) on conflict do nothing;
   execute 'set local role authenticated';
 
   begin
@@ -701,11 +714,12 @@ begin
   delete from public.app_dateien where schluessel = 'selbsttest_tresor';
 
   -- Echter Tresor (falls schon angelegt): die Zeile darf nur die Huelle
-  -- enthalten (v, kdf, salt, iv, ct, updated_at, by), keine Namen.
+  -- enthalten, keine Namen. v1: v, kdf, salt, iv, ct, updated_at, by;
+  -- v2 (seit 0018, Vertretung): v, gen, zugaenge, iv, ct, updated_at, by.
   select count(*) into v_zahl from public.app_dateien where schluessel = 'stammliste_tresor';
   if v_zahl = 1 then
     begin
-      select case when bool_and(k in ('v','kdf','salt','iv','ct','updated_at','by'))
+      select case when bool_and(k in ('v','kdf','salt','gen','zugaenge','iv','ct','updated_at','by'))
                   then 'nur Huelle' else 'FREMDE FELDER' end
         into v_text
       from public.app_dateien d,
@@ -878,6 +892,618 @@ begin
   update public.employees set aktiv = true where personalnummer = v_b_pn;
 
   -- ------------------------------------------------------------------
+  -- 13f) Vertretung (Migration 0018)
+  --      Mitarbeiter B wird nur innerhalb des Tests (zurueckgerollt) als
+  --      Vertretung eingetragen. Eine echte aktive Vertretung wird dafuer
+  --      im Test kurz gesperrt (sonst greift der Unique-Index).
+  -- ------------------------------------------------------------------
+  execute 'reset role';
+
+  select count(*) into v_zahl from information_schema.columns
+   where table_schema = 'public' and table_name = 'admins'
+     and column_name in ('rolle', 'aktiv', 'gesperrt_am', 'email');
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'admins hat rolle, aktiv, gesperrt_am, email (0018)'::text,
+    '4'::text, v_zahl::text, (v_zahl = 4);
+
+  select count(*) into v_zahl from pg_indexes
+   where schemaname = 'public' and tablename = 'admins' and indexname = 'admins_eine_vertretung';
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Unique-Index: hoechstens eine aktive Vertretung (0018)'::text,
+    '1'::text, v_zahl::text, (v_zahl = 1);
+
+  select count(*) into v_zahl from public.admins where rolle = 'admin' and aktiv;
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Aktive Haupt-Admins (0018)'::text,
+    'mindestens 1'::text, v_zahl::text, (v_zahl >= 1);
+
+  select c.relrowsecurity into v_bool from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public' and c.relname = 'tresor_zugang';
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'RLS auf tresor_zugang aktiv (0018)'::text,
+    'true'::text, coalesce(v_bool::text, 'Tabelle fehlt'), coalesce(v_bool, false);
+
+  select count(*) into v_zahl
+  from unnest(array['select', 'insert', 'update', 'delete']) as r(recht)
+  where has_table_privilege('anon', 'public.tresor_zugang', r.recht);
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Rechte ohne Login auf tresor_zugang (0018)'::text,
+    '0'::text, v_zahl::text, (v_zahl = 0);
+
+  v_text := case
+    when has_function_privilege('anon', 'public.is_hauptadmin()', 'execute')
+    then 'aufrufbar' else 'gesperrt' end;
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'is_hauptadmin ohne Login aufrufbar (0018)'::text,
+    'gesperrt'::text, v_text, (v_text = 'gesperrt');
+
+  -- genau EINE Loesch-Regel auf app_dateien, und die verlangt fuer den Tresor den Haupt-Admin
+  select count(*), count(*) filter (where p.qual like '%is_hauptadmin%')
+    into v_zahl, v_zahl2
+    from pg_policies p
+   where p.schemaname = 'public' and p.tablename = 'app_dateien' and p.cmd = 'DELETE';
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Loesch-Regel app_dateien: Tresor nur Haupt-Admin (0018)'::text,
+    '1 Regel, mit is_hauptadmin'::text, (v_zahl || ' Regel(n), ' || v_zahl2 || ' mit is_hauptadmin')::text,
+    (v_zahl = 1 and v_zahl2 = 1);
+
+  -- Testaufbau: B als aktive Vertretung, Tresor-Zeile sicher vorhanden
+  select a.user_id into v_haupt from public.admins a
+   where a.rolle = 'admin' and a.aktiv
+   order by a.erstellt_am limit 1;
+  update public.admins set aktiv = false, gesperrt_am = now()
+   where rolle = 'disponent' and aktiv;
+  insert into public.admins (user_id, rolle, aktiv, email)
+  values (v_b_user, 'disponent', true, 'selbsttest@example.invalid')
+  on conflict (user_id) do update set rolle = 'disponent', aktiv = true, gesperrt_am = null;
+  -- Tresor-Zeile mit einer erfundenen v2-Huelle (keine echten Daten; zurueckgerollt).
+  -- Claims leeren = wie SQL-Editor, damit der Schutz-Trigger nicht greift.
+  perform set_config('request.jwt.claims', '', true);
+  v_h := jsonb_build_object(
+    'v', 2, 'gen', 'R0VOLUVJTlMtVEVTVA==',
+    'zugaenge', jsonb_build_array(
+      jsonb_build_object('an', 'admin', 'typ', 'pw', 'salt', 'AA', 'iv', 'AA', 'ct', 'AA')),
+    'iv', 'AA', 'ct', 'AA', 'updated_at', '2000-01-01T00:00:00Z', 'by', 'selbsttest');
+  insert into public.app_dateien (schluessel, dateiname, inhalt_base64)
+  values ('stammliste_tresor', 'tresor.json', encode(convert_to(v_h::text, 'UTF8'), 'base64'))
+  on conflict (schluessel) do update set inhalt_base64 = excluded.inhalt_base64;
+  delete from public.tresor_zugang where user_id in (v_a_user, v_b_user);
+
+  select count(*) into v_zahl from pg_trigger t
+   where t.tgrelid = 'public.app_dateien'::regclass
+     and t.tgname = 'app_dateien_tresor_schutz' and not t.tgisinternal;
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Schutz-Trigger auf der Tresor-Zeile vorhanden (0018)'::text,
+    '1'::text, v_zahl::text, (v_zahl = 1);
+
+  v_text := case
+    when has_function_privilege('authenticated', 'public.app_dateien_tresor_schutz()', 'execute')
+      or has_function_privilege('anon', 'public.app_dateien_tresor_schutz()', 'execute')
+    then 'aufrufbar' else 'gesperrt' end;
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Trigger-Funktion von aussen aufrufbar (0018)'::text,
+    'gesperrt'::text, v_text, (v_text = 'gesperrt');
+
+  -- Zweite aktive Vertretung muss scheitern
+  begin
+    insert into public.admins (user_id, rolle, aktiv)
+    values (v_a_user, 'disponent', true);
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Zweite aktive Vertretung eintragen (0018)'::text,
+      'abgelehnt (23505)'::text, 'FEHLER: war moeglich'::text, false;
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Zweite aktive Vertretung eintragen (0018)'::text,
+      'abgelehnt (23505)'::text, ('abgelehnt (' || sqlstate || ')')::text, (sqlstate = '23505');
+  end;
+
+  -- Ab hier als Vertretung B
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_b_user, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Aktive Vertretung ist Admin (0018)'::text,
+    'true'::text, public.is_admin()::text, (public.is_admin() = true);
+
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Aktive Vertretung ist kein Haupt-Admin (0018)'::text,
+    'false'::text, public.is_hauptadmin()::text, (public.is_hauptadmin() = false);
+
+  select count(*) into v_zahl from public.admins;
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Vertretung sieht Zeilen in admins (0018)'::text,
+    'nur eigene: 1'::text, v_zahl::text, (v_zahl = 1);
+
+  select count(*) into v_zahl from public.app_dateien where schluessel = 'stammliste_tresor';
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Vertretung liest die Tresor-Zeile (0018)'::text,
+    '1'::text, v_zahl::text, (v_zahl = 1);
+
+  -- Schutz-Trigger: verbotene Aenderungen der Vertretung (je erwartet 42501)
+  begin
+    update public.app_dateien
+       set inhalt_base64 = encode(convert_to(jsonb_set(v_h, '{gen}', '"QU5ERVJF"')::text, 'UTF8'), 'base64')
+     where schluessel = 'stammliste_tresor';
+    v_nr := v_nr + 1;
+    return query select v_nr, 'Vertretung aendert gen der Tresor-Huelle (0018)'::text,
+      'abgelehnt (42501)'::text, 'FEHLER: war moeglich'::text, false;
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr, 'Vertretung aendert gen der Tresor-Huelle (0018)'::text,
+      'abgelehnt (42501)'::text, ('abgelehnt (' || sqlstate || ')')::text, (sqlstate = '42501');
+  end;
+
+  begin
+    update public.app_dateien
+       set inhalt_base64 = encode(convert_to(
+             jsonb_build_object('v', 1, 'kdf', '{}'::jsonb, 'salt', 'AA', 'iv', 'AA', 'ct', 'AA',
+                                'updated_at', '', 'by', '')::text, 'UTF8'), 'base64')
+     where schluessel = 'stammliste_tresor';
+    v_nr := v_nr + 1;
+    return query select v_nr, 'Vertretung setzt Tresor auf v1 zurueck (0018)'::text,
+      'abgelehnt (42501)'::text, 'FEHLER: war moeglich'::text, false;
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr, 'Vertretung setzt Tresor auf v1 zurueck (0018)'::text,
+      'abgelehnt (42501)'::text, ('abgelehnt (' || sqlstate || ')')::text, (sqlstate = '42501');
+  end;
+
+  begin
+    update public.app_dateien
+       set inhalt_base64 = encode(convert_to(jsonb_set(v_h, '{zugaenge}',
+             (v_h -> 'zugaenge') || jsonb_build_array(jsonb_build_object('an', 'fremd', 'typ', 'pk')))::text,
+             'UTF8'), 'base64')
+     where schluessel = 'stammliste_tresor';
+    v_nr := v_nr + 1;
+    return query select v_nr, 'Vertretung aendert die Zugaenge der Tresor-Huelle (0018)'::text,
+      'abgelehnt (42501)'::text, 'FEHLER: war moeglich'::text, false;
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr, 'Vertretung aendert die Zugaenge der Tresor-Huelle (0018)'::text,
+      'abgelehnt (42501)'::text, ('abgelehnt (' || sqlstate || ')')::text, (sqlstate = '42501');
+  end;
+
+  begin
+    update public.app_dateien set inhalt_base64 = 'AAAA' where schluessel = 'stammliste_tresor';
+    v_nr := v_nr + 1;
+    return query select v_nr, 'Vertretung speichert unlesbare Tresor-Huelle (0018)'::text,
+      'abgelehnt (42501)'::text, 'FEHLER: war moeglich'::text, false;
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr, 'Vertretung speichert unlesbare Tresor-Huelle (0018)'::text,
+      'abgelehnt (42501)'::text, ('abgelehnt (' || sqlstate || ')')::text, (sqlstate = '42501');
+  end;
+
+  begin
+    update public.app_dateien set schluessel = 'selbsttest_umbenannt' where schluessel = 'stammliste_tresor';
+    v_nr := v_nr + 1;
+    return query select v_nr, 'Vertretung benennt die Tresor-Zeile um (0018)'::text,
+      'abgelehnt (42501)'::text, 'FEHLER: war moeglich'::text, false;
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr, 'Vertretung benennt die Tresor-Zeile um (0018)'::text,
+      'abgelehnt (42501)'::text, ('abgelehnt (' || sqlstate || ')')::text, (sqlstate = '42501');
+  end;
+
+  begin
+    insert into public.app_dateien (schluessel, dateiname, inhalt_base64)
+    values ('stammliste_tresor', 'tresor.json', encode(convert_to(v_h::text, 'UTF8'), 'base64'))
+    on conflict (schluessel) do nothing;
+    v_nr := v_nr + 1;
+    return query select v_nr, 'Vertretung legt die Tresor-Zeile an (0018)'::text,
+      'abgelehnt (42501)'::text, 'FEHLER: war moeglich'::text, false;
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr, 'Vertretung legt die Tresor-Zeile an (0018)'::text,
+      'abgelehnt (42501)'::text, ('abgelehnt (' || sqlstate || ')')::text, (sqlstate = '42501');
+  end;
+
+  -- Erlaubt: gleicher Datenschluessel (gen) und gleiche Zugaenge, neuer Inhalt (ct)
+  begin
+    update public.app_dateien
+       set inhalt_base64 = encode(convert_to(
+             jsonb_set(jsonb_set(v_h, '{ct}', '"TkVVRVJJTkhBTFQ="'), '{by}', '"vertretung"')::text,
+             'UTF8'), 'base64')
+     where schluessel = 'stammliste_tresor';
+    get diagnostics v_zahl = row_count;
+    v_nr := v_nr + 1;
+    return query select v_nr, 'Vertretung speichert neuen Inhalt, gleiche gen/zugaenge (0018)'::text,
+      '1 Zeile'::text, v_zahl::text, (v_zahl = 1);
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr, 'Vertretung speichert neuen Inhalt, gleiche gen/zugaenge (0018)'::text,
+      '1 Zeile'::text, ('FEHLER: ' || left(sqlerrm, 70))::text, false;
+  end;
+
+  -- Historie (0018, Review W3): die Vertretung sieht keine alten Staende
+  select count(*) into v_zahl from public.app_dateien_historie;
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Vertretung liest Tresor-Historie (0018)'::text,
+    '0 Zeilen'::text, v_zahl::text, (v_zahl = 0);
+
+  delete from public.app_dateien where schluessel = 'stammliste_tresor';
+  get diagnostics v_zahl = row_count;
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Vertretung loescht die Tresor-Zeile (0018)'::text,
+    '0 Zeilen'::text, v_zahl::text, (v_zahl = 0);
+
+  begin
+    insert into public.tresor_zugang (user_id, oeffentlich, privat_verpackt, pruefcode)
+    values (v_b_user, '{"kty":"EC","crv":"P-256","x":"AAAA","y":"BBBB"}'::jsonb,
+            '{"iv":"AAAA","ct":"BBBB"}'::jsonb, 'ABCD-EFGH-JKLM');
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Vertretung legt eigenen Briefkasten an (0018)'::text,
+      'gespeichert'::text, 'gespeichert'::text, true;
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Vertretung legt eigenen Briefkasten an (0018)'::text,
+      'gespeichert'::text, ('FEHLER: ' || left(sqlerrm, 70))::text, false;
+  end;
+
+  begin
+    insert into public.tresor_zugang (user_id, oeffentlich, privat_verpackt, pruefcode)
+    values (v_a_user, '{"kty":"EC","crv":"P-256","x":"AAAA","y":"BBBB"}'::jsonb,
+            '{"iv":"AAAA","ct":"BBBB"}'::jsonb, 'ABCD-EFGH-JKLM');
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Vertretung legt fremden Briefkasten an (0018)'::text,
+      'abgelehnt'::text, 'FEHLER: war moeglich'::text, false;
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Vertretung legt fremden Briefkasten an (0018)'::text,
+      'abgelehnt'::text, ('abgelehnt (' || sqlstate || ')')::text, true;
+  end;
+
+  -- Als Mitarbeiter A (kein Admin): Briefkasten weder lesbar noch anlegbar
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_a_user, 'role', 'authenticated')::text, true);
+
+  select count(*) into v_zahl from public.tresor_zugang;
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Mitarbeiter sieht tresor_zugang (0018)'::text,
+    '0 Zeilen'::text, v_zahl::text, (v_zahl = 0);
+
+  select count(*) into v_zahl from public.app_dateien_historie;
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Mitarbeiter liest Tresor-Historie (0018)'::text,
+    '0 Zeilen'::text, v_zahl::text, (v_zahl = 0);
+
+  begin
+    insert into public.tresor_zugang (user_id, oeffentlich, privat_verpackt, pruefcode)
+    values (v_a_user, '{"kty":"EC","crv":"P-256","x":"AAAA","y":"BBBB"}'::jsonb,
+            '{"iv":"AAAA","ct":"BBBB"}'::jsonb, 'ABCD-EFGH-JKLM');
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Mitarbeiter legt Briefkasten an (0018)'::text,
+      'abgelehnt'::text, 'FEHLER: war moeglich'::text, false;
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Mitarbeiter legt Briefkasten an (0018)'::text,
+      'abgelehnt'::text, ('abgelehnt (' || sqlstate || ')')::text, true;
+  end;
+
+  -- Als Haupt-Admin: sieht den Briefkasten der Vertretung und alle admins-Zeilen,
+  -- darf die Tresor-Zeile loeschen (zurueckgerollt)
+  if v_haupt is null then
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Haupt-Admin fuer den Test gefunden (0018)'::text,
+      'ja'::text, 'kein aktiver Haupt-Admin'::text, false;
+  else
+    perform set_config('request.jwt.claims',
+      json_build_object('sub', v_haupt, 'role', 'authenticated')::text, true);
+
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Haupt-Admin ist Haupt-Admin (0018)'::text,
+      'true'::text, public.is_hauptadmin()::text, (public.is_hauptadmin() = true);
+
+    select count(*) into v_zahl from public.tresor_zugang where user_id = v_b_user;
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Haupt-Admin sieht Briefkasten der Vertretung (0018)'::text,
+      '1'::text, v_zahl::text, (v_zahl = 1);
+
+    select count(*) into v_zahl from public.admins where user_id in (v_haupt, v_b_user);
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Haupt-Admin sieht alle admins-Zeilen (0018)'::text,
+      '2'::text, v_zahl::text, (v_zahl = 2);
+
+    -- Historie (0018, Review W3): Haupt-Admin liest, schreibt aber nicht direkt
+    select count(*) into v_zahl from public.app_dateien_historie
+     where schluessel = 'stammliste_tresor' and gesichert_von = v_b_user;
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Haupt-Admin liest Tresor-Historie (Stand der Vertretung) (0018)'::text,
+      'mind. 1'::text, v_zahl::text, (v_zahl >= 1);
+
+    begin
+      insert into public.app_dateien_historie (schluessel, inhalt_base64, vorgang)
+      values ('stammliste_tresor', 'AAAA', 'UPDATE');
+      v_nr := v_nr + 1;
+      return query select v_nr, 'Haupt-Admin schreibt direkt in die Tresor-Historie (0018)'::text,
+        'abgelehnt'::text, 'FEHLER: war moeglich'::text, false;
+    exception when others then
+      v_nr := v_nr + 1;
+      return query select v_nr, 'Haupt-Admin schreibt direkt in die Tresor-Historie (0018)'::text,
+        'abgelehnt'::text, ('abgelehnt (' || sqlstate || ')')::text, true;
+    end;
+
+    begin
+      update public.app_dateien
+         set inhalt_base64 = encode(convert_to(jsonb_set(v_h, '{gen}', '"QU5ERVJF"')::text, 'UTF8'), 'base64')
+       where schluessel = 'stammliste_tresor';
+      get diagnostics v_zahl = row_count;
+      v_nr := v_nr + 1;
+      return query select v_nr, 'Haupt-Admin aendert gen der Tresor-Huelle (0018)'::text,
+        '1 Zeile'::text, v_zahl::text, (v_zahl = 1);
+    exception when others then
+      v_nr := v_nr + 1;
+      return query select v_nr, 'Haupt-Admin aendert gen der Tresor-Huelle (0018)'::text,
+        '1 Zeile'::text, ('FEHLER: ' || left(sqlerrm, 70))::text, false;
+    end;
+
+    begin
+      update public.app_dateien
+         set inhalt_base64 = encode(convert_to(
+               jsonb_build_object('v', 1, 'kdf', '{}'::jsonb, 'salt', 'AA', 'iv', 'AA', 'ct', 'AA',
+                                  'updated_at', '', 'by', '')::text, 'UTF8'), 'base64')
+       where schluessel = 'stammliste_tresor';
+      get diagnostics v_zahl = row_count;
+      v_nr := v_nr + 1;
+      return query select v_nr, 'Haupt-Admin speichert Tresor im Format v1 (0018)'::text,
+        '1 Zeile'::text, v_zahl::text, (v_zahl = 1);
+    exception when others then
+      v_nr := v_nr + 1;
+      return query select v_nr, 'Haupt-Admin speichert Tresor im Format v1 (0018)'::text,
+        '1 Zeile'::text, ('FEHLER: ' || left(sqlerrm, 70))::text, false;
+    end;
+
+    delete from public.app_dateien where schluessel = 'stammliste_tresor';
+    get diagnostics v_zahl = row_count;
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Haupt-Admin loescht die Tresor-Zeile (0018, zurueckgerollt)'::text,
+      '1 Zeile'::text, v_zahl::text, (v_zahl = 1);
+
+    begin
+      insert into public.app_dateien (schluessel, dateiname, inhalt_base64)
+      values ('stammliste_tresor', 'tresor.json', encode(convert_to(v_h::text, 'UTF8'), 'base64'));
+      get diagnostics v_zahl = row_count;
+      v_nr := v_nr + 1;
+      return query select v_nr, 'Haupt-Admin legt die Tresor-Zeile an (0018)'::text,
+        '1 Zeile'::text, v_zahl::text, (v_zahl = 1);
+    exception when others then
+      v_nr := v_nr + 1;
+      return query select v_nr, 'Haupt-Admin legt die Tresor-Zeile an (0018)'::text,
+        '1 Zeile'::text, ('FEHLER: ' || left(sqlerrm, 70))::text, false;
+    end;
+  end if;
+
+  -- ------------------------------------------------------------------
+  -- 13f2) Pflicht-Passwortwechsel der Vertretung (0018, muss_pw_aendern)
+  --       B wird fuer diesen Teil von seiner Personalnummer geloest (sonst
+  --       gaelte sein Mitarbeiter-Flag in muss_passwort_aendern()).
+  --       Alles wird zurueckgerollt; die Verknuepfung wird am Ende wieder gesetzt.
+  -- ------------------------------------------------------------------
+  execute 'reset role';
+
+  -- ------------------------------------------------------------------
+  -- 13f1) Historie der Tresor-Zeile (0018, Review W3). Ohne Rollenwechsel
+  --       gezaehlt, damit es auch ohne aktiven Haupt-Admin geprueft wird.
+  -- ------------------------------------------------------------------
+  select count(*) into v_zahl from pg_trigger t
+   where t.tgrelid = 'public.app_dateien'::regclass
+     and t.tgname = 'app_dateien_zz_tresor_historie' and not t.tgisinternal;
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Historie-Trigger auf app_dateien vorhanden (0018)'::text,
+    '1'::text, v_zahl::text, (v_zahl = 1);
+
+  -- Das erlaubte Update der Vertretung hat den ALTEN Inhalt (Setup-Huelle) gesichert
+  select count(*) into v_zahl from public.app_dateien_historie h
+   where h.schluessel = 'stammliste_tresor' and h.gesichert_von = v_b_user and h.vorgang = 'UPDATE'
+     and h.inhalt_base64 = encode(convert_to(v_h::text, 'UTF8'), 'base64');
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Update der Vertretung erzeugt Historie mit altem Inhalt (0018)'::text,
+    '1'::text, v_zahl::text, (v_zahl = 1);
+
+  -- Je Schluessel hoechstens 20 Staende (22 Updates wie im SQL-Editor, zurueckgerollt)
+  perform set_config('request.jwt.claims', '', true);
+  for v_zahl2 in 1..22 loop
+    update public.app_dateien
+       set inhalt_base64 = encode(convert_to(jsonb_set(v_h, '{ct}', to_jsonb('U1RBTkQ' || v_zahl2))::text, 'UTF8'), 'base64')
+     where schluessel = 'stammliste_tresor';
+  end loop;
+  select count(*) into v_zahl from public.app_dateien_historie where schluessel = 'stammliste_tresor';
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Tresor-Historie behaelt hoechstens 20 Staende (0018)'::text,
+    '20'::text, v_zahl::text, (v_zahl = 20);
+
+  select count(*) into v_zahl from information_schema.columns
+   where table_schema = 'public' and table_name = 'admins'
+     and column_name in ('muss_pw_aendern', 'start_fp');
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'admins hat muss_pw_aendern, start_fp (0018)'::text,
+    '2'::text, v_zahl::text, (v_zahl = 2);
+
+  update public.employees set user_id = null where personalnummer = v_b_pn;
+  update public.admins set muss_pw_aendern = true where user_id = v_b_user;
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_b_user, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+
+  v_bool := public.is_admin();
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Vertretung mit offenem Passwortwechsel ist Admin (0018)'::text,
+    'false'::text, v_bool::text, (v_bool = false);
+
+  v_bool := public.muss_passwort_aendern();
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'muss_passwort_aendern: Vertretung mit Flag (0018)'::text,
+    'true'::text, v_bool::text, (v_bool = true);
+
+  begin
+    perform public.abgabe_fuer_person(
+      v_a_pn, null,
+      json_build_array(json_build_object('datum', v_datum, 'schicht_id', v_schicht))::jsonb
+    );
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Vertretung mit Flag speichert Abgabe fuer Person (0018/0019)'::text,
+      'Nur fuer Admins.'::text, 'FEHLER: war moeglich'::text, false;
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Vertretung mit Flag speichert Abgabe fuer Person (0018/0019)'::text,
+      'Nur fuer Admins.'::text, left(sqlerrm, 70)::text, (sqlerrm = 'Nur fuer Admins.');
+  end;
+
+  begin
+    select a.start_fp into v_text from public.admins a where a.user_id = v_b_user;
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Angemeldet liest admins.start_fp (0018)'::text,
+      'abgelehnt (42501)'::text, 'FEHLER: war moeglich'::text, false;
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Angemeldet liest admins.start_fp (0018)'::text,
+      'abgelehnt (42501)'::text, ('abgelehnt (' || sqlstate || ')')::text, (sqlstate = '42501');
+  end;
+
+  -- Passwortwechsel erledigt (wie passwort-setzen): Flag false -> wieder Admin
+  execute 'reset role';
+  update public.admins set muss_pw_aendern = false where user_id = v_b_user;
+  execute 'set local role authenticated';
+
+  v_bool := public.is_admin();
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Vertretung nach Passwortwechsel ist Admin (0018)'::text,
+    'true'::text, v_bool::text, (v_bool = true);
+
+  v_bool := public.muss_passwort_aendern();
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'muss_passwort_aendern: Vertretung ohne Flag (0018)'::text,
+    'false'::text, v_bool::text, (v_bool = false);
+
+  -- Gesperrte Vertretung mit Flag: kein Pflichtwechsel (nur die AKTIVE Vertretung)
+  execute 'reset role';
+  update public.admins set aktiv = false, gesperrt_am = now(), muss_pw_aendern = true where user_id = v_b_user;
+  execute 'set local role authenticated';
+
+  v_bool := public.muss_passwort_aendern();
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'muss_passwort_aendern: gesperrte Vertretung mit Flag (0018)'::text,
+    'false'::text, v_bool::text, (v_bool = false);
+
+  execute 'reset role';
+  update public.admins set aktiv = true, gesperrt_am = null, muss_pw_aendern = false where user_id = v_b_user;
+
+  -- Haupt-Admin: muss_passwort_aendern() false; Flag/start_fp fuer rolle 'admin' verboten (23514)
+  if v_haupt is not null then
+    perform set_config('request.jwt.claims',
+      json_build_object('sub', v_haupt, 'role', 'authenticated')::text, true);
+    execute 'set local role authenticated';
+    v_bool := public.muss_passwort_aendern();
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'muss_passwort_aendern: Haupt-Admin (0018)'::text,
+      'false'::text, v_bool::text, (v_bool = false);
+    execute 'reset role';
+  end if;
+
+  begin
+    update public.admins set muss_pw_aendern = true where user_id = v_haupt and rolle = 'admin';
+    get diagnostics v_zahl = row_count;
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Haupt-Admin bekommt Passwort-Flag (0018)'::text,
+      'abgelehnt (23514)'::text, ('FEHLER: war moeglich (' || v_zahl || ' Zeilen)')::text, false;
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Haupt-Admin bekommt Passwort-Flag (0018)'::text,
+      'abgelehnt (23514)'::text, ('abgelehnt (' || sqlstate || ')')::text, (sqlstate = '23514');
+  end;
+
+  begin
+    update public.admins set start_fp = repeat('a', 64) where user_id = v_haupt and rolle = 'admin';
+    get diagnostics v_zahl = row_count;
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Haupt-Admin bekommt start_fp (0018)'::text,
+      'abgelehnt (23514)'::text, ('FEHLER: war moeglich (' || v_zahl || ' Zeilen)')::text, false;
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Haupt-Admin bekommt start_fp (0018)'::text,
+      'abgelehnt (23514)'::text, ('abgelehnt (' || sqlstate || ')')::text, (sqlstate = '23514');
+  end;
+
+  -- B wieder mit seiner Personalnummer verknuepfen
+  update public.employees set user_id = v_b_user where personalnummer = v_b_pn;
+
+  -- Gesperrte Vertretung: kein Admin mehr, eigener Briefkasten nicht mehr sichtbar
+  execute 'reset role';
+  update public.admins set aktiv = false, gesperrt_am = now() where user_id = v_b_user;
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_b_user, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Gesperrte Vertretung ist Admin (0018)'::text,
+    'false'::text, public.is_admin()::text, (public.is_admin() = false);
+
+  select count(*) into v_zahl from public.tresor_zugang;
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Gesperrte Vertretung sieht ihren Briefkasten (0018)'::text,
+    '0 Zeilen'::text, v_zahl::text, (v_zahl = 0);
+
+  -- Aufraeumen und wieder als Mitarbeiter A weiter
+  execute 'reset role';
+  delete from public.tresor_zugang where user_id in (v_a_user, v_b_user);
+  delete from public.admins where user_id = v_b_user;
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_a_user, 'role', 'authenticated')::text, true);
+
+  -- ------------------------------------------------------------------
   -- 14) Deaktivierte Personalnummer kann nichts mehr speichern
   -- ------------------------------------------------------------------
   update public.employees set aktiv = false where personalnummer = v_a_pn;
@@ -977,7 +1603,8 @@ begin
     'public.boerse_zuruecknehmen(bigint)', 'public.boerse_meine_angebote()',
     'public.boerse_uebernehmen(bigint)', 'public.fedex_datei_vermerken(date)',
     'public.push_abo_speichern(text, text, text, text)', 'public.push_abo_loeschen(text)',
-    'public.push_status()', 'public.einstellung_setzen(text, text)'
+    'public.push_status()', 'public.einstellung_setzen(text, text)',
+    'public.is_hauptadmin()'
   ]) as f(name)
   where has_function_privilege('anon', f.name, 'execute');
   v_nr := v_nr + 1;

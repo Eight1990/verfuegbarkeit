@@ -9,6 +9,13 @@
 // - aktion "test"        (angemeldeter Admin)  -> an die eigenen Geraete
 // - aktion "boerse"      (angemeldeter Admin)  {angebot_id}
 //     -> nur an die Berechtigten eines OFFENEN Angebots (boerse_berechtigt)
+// - aktion "plan"        (angemeldeter Admin)  {kw: "JJJJ-MM-TT", Montag}
+//     -> "Plan ist da" an alle aktiven Mitarbeitenden mit Push, je Woche nur
+//        beim ERSTEN Veroeffentlichen (push_plan_empfaenger, Migration 0020).
+//        Kam nichts an (0 gesendet, keine Empfaenger, Ausnahme), nimmt
+//        push_plan_log_zuruecknehmen den Vermerk zurueck -> naechstes
+//        Veroeffentlichen sendet erneut. Text "naechste Woche" nur, wenn kw der
+//        Montag der kommenden Woche ist (Berlin), sonst "Plan fuer KW nn".
 // - aktion "erinnerung"  (nur Cron, Kopfzeile x-cron-geheimnis)
 //     -> an Personen ohne Abgabe, wenn eine Erinnerungsstufe faellig ist
 //
@@ -54,40 +61,64 @@ const TEXTE: Record<string, any> = {
   de: { boerse_titel: "Schicht frei", boerse_text: "{s} am {t}, {v}–{b} Uhr. Wer zuerst zusagt, bekommt die Schicht.",
         erinnerung_titel: "Verfügbarkeit abgeben", erinnerung_text: "Für KW {kw} fehlt noch Ihre Angabe. Abgabe bis {f}.",
         test_titel: "Test-Nachricht", test_text: "Push-Nachrichten funktionieren auf diesem Gerät.",
+        plan_titel: "Plan ist da", plan_text: "Der Plan für nächste Woche ist da.",
+        plan_text_kw: "Der Plan für KW {kw} ist da.",
         schicht: { FRUEH: "Frühschicht", SPAET: "Spätschicht", LANG: "Lange Schicht", BUERO: "Büro" } },
   en: { boerse_titel: "Shift available", boerse_text: "{s} on {t}, {v}–{b}. First to confirm gets the shift.",
         erinnerung_titel: "Submit your availability", erinnerung_text: "Your availability for week {kw} is missing. Deadline: {f}.",
         test_titel: "Test message", test_text: "Push notifications work on this device.",
+        plan_titel: "Schedule is out", plan_text: "Next week's schedule is now available.",
+        plan_text_kw: "The schedule for week {kw} is now available.",
         schicht: { FRUEH: "Early shift", SPAET: "Late shift", LANG: "Long shift", BUERO: "Office" } },
   uk: { boerse_titel: "Вільна зміна", boerse_text: "{s}, {t}, {v}–{b}. Зміну отримає той, хто першим підтвердить.",
         erinnerung_titel: "Подайте доступність", erinnerung_text: "Ще немає ваших даних на тиждень {kw}. Термін: {f}.",
+        plan_titel: "План готовий", plan_text: "План на наступний тиждень готовий.",
+        plan_text_kw: "План на тиждень {kw} готовий.",
         schicht: { FRUEH: "Рання зміна", SPAET: "Пізня зміна", LANG: "Довга зміна", BUERO: "Офіс" } },
   tr: { boerse_titel: "Boş vardiya", boerse_text: "{s}, {t}, {v}–{b}. İlk onaylayan vardiyayı alır.",
         erinnerung_titel: "Uygunluğunuzu bildirin", erinnerung_text: "{kw}. hafta için bilginiz eksik. Son tarih: {f}.",
+        plan_titel: "Plan hazır", plan_text: "Gelecek haftanın planı hazır.",
+        plan_text_kw: "{kw}. haftanın planı hazır.",
         schicht: { FRUEH: "Sabah vardiyası", SPAET: "Akşam vardiyası", LANG: "Uzun vardiya", BUERO: "Ofis" } },
   bs: { boerse_titel: "Slobodna smjena", boerse_text: "{s}, {t}, {v}–{b}. Smjenu dobija ko prvi potvrdi.",
         erinnerung_titel: "Unesite dostupnost", erinnerung_text: "Za sedmicu {kw} još nedostaje vaš unos. Rok: {f}.",
+        plan_titel: "Plan je spreman", plan_text: "Plan za sljedeću sedmicu je spreman.",
+        plan_text_kw: "Plan za sedmicu {kw} je spreman.",
         schicht: { FRUEH: "Jutarnja smjena", SPAET: "Večernja smjena", LANG: "Duga smjena", BUERO: "Kancelarija" } },
   hr: { boerse_titel: "Slobodna smjena", boerse_text: "{s}, {t}, {v}–{b}. Smjenu dobiva tko prvi potvrdi.",
         erinnerung_titel: "Unesite dostupnost", erinnerung_text: "Za tjedan {kw} još nedostaje vaš unos. Rok: {f}.",
+        plan_titel: "Plan je spreman", plan_text: "Plan za sljedeći tjedan je spreman.",
+        plan_text_kw: "Plan za tjedan {kw} je spreman.",
         schicht: { FRUEH: "Jutarnja smjena", SPAET: "Večernja smjena", LANG: "Duga smjena", BUERO: "Ured" } },
   sr: { boerse_titel: "Slobodna smena", boerse_text: "{s}, {t}, {v}–{b}. Smenu dobija ko prvi potvrdi.",
         erinnerung_titel: "Unesite dostupnost", erinnerung_text: "Za nedelju {kw} još nedostaje vaš unos. Rok: {f}.",
+        plan_titel: "Plan je spreman", plan_text: "Plan za sledeću nedelju je spreman.",
+        plan_text_kw: "Plan za nedelju {kw} je spreman.",
         schicht: { FRUEH: "Jutarnja smena", SPAET: "Večernja smena", LANG: "Duga smena", BUERO: "Kancelarija" } },
   hu: { boerse_titel: "Szabad műszak", boerse_text: "{s}, {t}, {v}–{b}. Aki először visszaigazolja, azé a műszak.",
         erinnerung_titel: "Adja meg a rendelkezésre állását", erinnerung_text: "A(z) {kw}. hétre még hiányzik az adata. Határidő: {f}.",
+        plan_titel: "Elkészült a beosztás", plan_text: "Elkészült a jövő heti beosztás.",
+        plan_text_kw: "Elkészült a(z) {kw}. heti beosztás.",
         schicht: { FRUEH: "Korai műszak", SPAET: "Késői műszak", LANG: "Hosszú műszak", BUERO: "Iroda" } },
   ro: { boerse_titel: "Tură liberă", boerse_text: "{s}, {t}, {v}–{b}. Tura o primește cine confirmă primul.",
         erinnerung_titel: "Trimiteți disponibilitatea", erinnerung_text: "Lipsește încă disponibilitatea pentru săptămâna {kw}. Termen: {f}.",
+        plan_titel: "Planul este gata", plan_text: "Planul pentru săptămâna viitoare este gata.",
+        plan_text_kw: "Planul pentru săptămâna {kw} este gata.",
         schicht: { FRUEH: "Tura de dimineață", SPAET: "Tura de seară", LANG: "Tura lungă", BUERO: "Birou" } },
   es: { boerse_titel: "Turno libre", boerse_text: "{s}, {t}, {v}–{b}. El turno es para quien confirme primero.",
         erinnerung_titel: "Indique su disponibilidad", erinnerung_text: "Falta su disponibilidad para la semana {kw}. Plazo: {f}.",
+        plan_titel: "Ya está el plan", plan_text: "Ya está disponible el plan de la próxima semana.",
+        plan_text_kw: "Ya está disponible el plan de la semana {kw}.",
         schicht: { FRUEH: "Turno de mañana", SPAET: "Turno de tarde", LANG: "Turno largo", BUERO: "Oficina" } },
   el: { boerse_titel: "Ελεύθερη βάρδια", boerse_text: "{s}, {t}, {v}–{b}. Τη βάρδια παίρνει όποιος επιβεβαιώσει πρώτος.",
         erinnerung_titel: "Δηλώστε διαθεσιμότητα", erinnerung_text: "Λείπει ακόμη η δήλωσή σας για την εβδομάδα {kw}. Προθεσμία: {f}.",
+        plan_titel: "Το πρόγραμμα είναι έτοιμο", plan_text: "Το πρόγραμμα της επόμενης εβδομάδας είναι έτοιμο.",
+        plan_text_kw: "Το πρόγραμμα της εβδομάδας {kw} είναι έτοιμο.",
         schicht: { FRUEH: "Πρωινή βάρδια", SPAET: "Απογευματινή βάρδια", LANG: "Μεγάλη βάρδια", BUERO: "Γραφείο" } },
   pl: { boerse_titel: "Wolna zmiana", boerse_text: "{s}, {t}, {v}–{b}. Zmianę dostaje ten, kto pierwszy potwierdzi.",
         erinnerung_titel: "Podaj swoją dostępność", erinnerung_text: "Brakuje jeszcze Twojej dostępności na tydzień {kw}. Termin: {f}.",
+        plan_titel: "Plan jest gotowy", plan_text: "Plan na przyszły tydzień jest gotowy.",
+        plan_text_kw: "Plan na tydzień {kw} jest gotowy.",
         schicht: { FRUEH: "Zmiana poranna", SPAET: "Zmiana wieczorna", LANG: "Zmiana długa", BUERO: "Biuro" } },
 };
 
@@ -145,6 +176,31 @@ function nachrichtErinnerung(z: any) {
     z: "verf",
     tag: "erinnerung-" + z.kw_start_datum,
   };
+}
+// Montag der KOMMENDEN Woche (JJJJ-MM-TT), gemessen am heutigen Kalendertag in
+// Muenchen (Europe/Berlin). Heute Montag -> Montag in 7 Tagen; Sonntag -> morgen.
+function naechsterMontagBerlin(jetztMs: number) {
+  const heute = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit" })
+    .format(new Date(jetztMs));                          // "2026-11-27"
+  const d = new Date(heute + "T00:00:00Z");
+  const wt = d.getUTCDay();                              // 0 = Sonntag, 1 = Montag
+  d.setUTCDate(d.getUTCDate() + (wt === 0 ? 1 : 8 - wt));
+  return d.toISOString().slice(0, 10);
+}
+// "Der Plan fuer naechste Woche ist da." nur, wenn kw = Montag der kommenden Woche;
+// sonst "Der Plan fuer KW {kw} ist da." (Titel gleich).
+function nachrichtPlan(z: any, naechsterMontag?: string) {
+  const kw = String(z.kw_start_datum);
+  const b = naechsterMontag && kw === naechsterMontag
+    ? text(z.sprache, "plan_text")
+    : fuellen(text(z.sprache, "plan_text_kw"), { kw: String(kwNummer(kw)) });
+  return { t: text(z.sprache, "plan_titel"), b, z: "planung", tag: "plan-" + kw };
+}
+// Montag als JJJJ-MM-TT (echtes Datum, Wochentag Montag)
+function istMontag(kw: unknown) {
+  if (typeof kw !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(kw)) return false;
+  const d = new Date(kw + "T00:00:00Z");
+  return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === kw && d.getUTCDay() === 1;
 }
 function nachrichtTest(z: any) {
   return { t: text(z.sprache, "test_titel"), b: text(z.sprache, "test_text"), z: "start", tag: "test" };
@@ -322,8 +378,10 @@ Deno.serve(async (req: Request) => {
   if (!token) return antwort({ fehler: "Nicht angemeldet." }, 401);
   const { data: userDaten, error: userFehler } = await db.auth.getUser(token);
   if (userFehler || !userDaten?.user) return antwort({ fehler: "Nicht angemeldet." }, 401);
-  const { data: adminZeile } = await db.from("admins").select("user_id").eq("user_id", userDaten.user.id).maybeSingle();
-  if (!adminZeile) return antwort({ fehler: "Nur fuer Admins." }, 403);
+  // Haupt-Admin und aktive Vertretung (Migration 0018); gesperrte Vertretung = 403,
+  // ebenso Vertretung mit offenem Pflicht-Passwortwechsel (muss_pw_aendern).
+  const { data: adminZeile } = await db.from("admins").select("user_id, aktiv, muss_pw_aendern").eq("user_id", userDaten.user.id).maybeSingle();
+  if (!adminZeile || adminZeile.aktiv !== true || adminZeile.muss_pw_aendern === true) return antwort({ fehler: "Nur fuer Admins." }, 403);
 
   try {
     if (aktion === "test") {
@@ -338,6 +396,45 @@ Deno.serve(async (req: Request) => {
       const { data, error } = await db.rpc("push_boerse_empfaenger", { p_angebot_id: id });
       if (error) return antwort({ fehler: intern("push_boerse_empfaenger", error) }, 500);
       return antwort(await alleSenden(db, data ?? [], nachrichtBoerse, (z) => ttlBis(z.schluss, 6 * 3600)));
+    }
+    if (aktion === "plan") {
+      const kw = body?.kw;
+      if (!istMontag(kw)) return antwort({ fehler: "kw muss ein Montag sein (JJJJ-MM-TT)." }, 400);
+      // Schon fuer diese Woche gesendet? Dann nichts tun (die RPC wuerde ebenso nichts liefern).
+      const { data: logZeile, error: logFehler } = await db.from("push_plan_log")
+        .select("kw_start_datum").eq("kw_start_datum", kw).maybeSingle();
+      if (logFehler) return antwort({ fehler: intern("push_plan_log", logFehler) }, 500);
+      if (logZeile) return antwort({ geraete: 0, gesendet: 0, entfernt: 0, fehler: 0, schon: true });
+      // Vergleichsdatum fuer den Text VOR dem Vermerk bestimmen (wirft es, ist nichts verbraucht).
+      const naechster = naechsterMontagBerlin(Date.now());
+      // Schluessel ZUERST pruefen: push_plan_empfaenger vermerkt die Woche als erledigt.
+      await vapidSchluessel((Deno.env.get("VAPID_PUBLIC_KEY") ?? "").trim(), (Deno.env.get("VAPID_PRIVATE_KEY") ?? "").trim());
+      if (!(Deno.env.get("VAPID_SUBJECT") ?? "").trim()) throw new Error("VAPID_SUBJECT fehlt");
+      const { data, error } = await db.rpc("push_plan_empfaenger", { p_kw: kw });
+      if (error) return antwort({ fehler: intern("push_plan_empfaenger", error) }, 500);
+      const empfaenger = Array.isArray(data) ? data : [];
+      // Kam nichts an, wird der Log-Vermerk zurueckgenommen, damit ein spaeteres
+      // Veroeffentlichen erneut sendet. Bei leerer Liste nur die eigene Zeile ohne
+      // Empfaenger (empfaenger = 0): leer kann auch heissen, dass ein gleichzeitiger
+      // Aufruf die Woche gerade sendet - dessen Vermerk bleibt.
+      const zuruecknehmen = async (nurOhneEmpfaenger: boolean) => {
+        const { error: zFehler } = await db.rpc("push_plan_log_zuruecknehmen",
+          { p_kw: kw, p_nur_ohne_empfaenger: nurOhneEmpfaenger });
+        if (zFehler) console.error("push_plan_log_zuruecknehmen:", zFehler.message);
+      };
+      if (!empfaenger.length) {
+        await zuruecknehmen(true);
+        return antwort({ geraete: 0, gesendet: 0, entfernt: 0, fehler: 0 });
+      }
+      let erg;
+      try {
+        erg = await alleSenden(db, empfaenger, (z) => nachrichtPlan(z, naechster), () => 3 * 86400);
+      } catch (e) {
+        await zuruecknehmen(false);
+        return antwort({ fehler: intern("plan", e) }, 500);
+      }
+      if (erg.gesendet === 0) await zuruecknehmen(false);
+      return antwort(erg);
     }
     return antwort({ fehler: "Unbekannte Aktion." }, 400);
   } catch (e) {

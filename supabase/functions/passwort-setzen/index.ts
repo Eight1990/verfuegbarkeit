@@ -4,6 +4,13 @@
 // Der angemeldete Mitarbeiter legt sein eigenes Passwort fest. Pflicht
 // nach dem ersten Login mit dem Startpasswort.
 //
+// Seit Migration 0018 (Entscheidung Max 2026-11-27) auch fuer die AKTIVE
+// Vertretung (admins: rolle 'disponent', aktiv): Passwort setzen und
+// admins.muss_pw_aendern loeschen. Erst danach liefert is_admin() fuer sie
+// true. Das neue Passwort darf nicht dem Startpasswort entsprechen
+// (Fingerabdruck admins.start_fp, gesetzt von vertretung-verwalten).
+// Der Haupt-Admin bekommt hier weiter 403.
+//
 // Die Personalnummer kommt aus dem Anmelde-Token, nicht aus der Anfrage:
 // jeder kann nur sein eigenes Passwort aendern. Die Regeln werden hier
 // geprueft, nicht nur im Browser. Passwort und Flag werden zusammen
@@ -13,6 +20,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 const EIGEN_PASSWORT_MIN_LAENGE = 8;
+const VERTRETUNG_PASSWORT_MIN_LAENGE = 12;  // gleiche Zahl in index.html (CONFIG.PASSWORT_MIN_VERTRETUNG)
 const PASSWORT_MAX_LAENGE = 72;
 
 const cors = {
@@ -99,7 +107,19 @@ Deno.serve(async (req: Request) => {
     .maybeSingle();
 
   if (ladeFehler) return antwort({ fehler: intern("Laden", ladeFehler) }, 500);
-  if (!mitarbeiter || !mitarbeiter.aktiv) {
+
+  // Kein Mitarbeiter: ist es die AKTIVE Vertretung? (Haupt-Admin: nein)
+  let vertretung: any = null;
+  if (!mitarbeiter) {
+    const { data: az, error: azFehler } = await admin
+      .from("admins")
+      .select("user_id, rolle, aktiv, start_fp")
+      .eq("user_id", userDaten.user.id)
+      .maybeSingle();
+    if (azFehler) return antwort({ fehler: intern("Laden", azFehler) }, 500);
+    if (az && az.rolle === "disponent" && az.aktiv === true) vertretung = az;
+  }
+  if (!vertretung && (!mitarbeiter || !mitarbeiter.aktiv)) {
     return antwort({ fehler: "Kein Mitarbeiter-Zugang." }, 403);
   }
 
@@ -114,8 +134,10 @@ Deno.serve(async (req: Request) => {
   // Bewusst ohne trim: Leerzeichen am Rand gehoeren zum Passwort.
   const pw = String(body?.passwort ?? "");
 
-  if (pw.length < EIGEN_PASSWORT_MIN_LAENGE) {
-    return antwort({ fehler: `Passwort muss mindestens ${EIGEN_PASSWORT_MIN_LAENGE} Zeichen haben.` }, 400);
+  // Vertretung (Entscheidung Max 2026-11-27): mindestens 12 Zeichen; Mitarbeitende 8.
+  const minLaenge = vertretung ? VERTRETUNG_PASSWORT_MIN_LAENGE : EIGEN_PASSWORT_MIN_LAENGE;
+  if (pw.length < minLaenge) {
+    return antwort({ fehler: `Passwort muss mindestens ${minLaenge} Zeichen haben.` }, 400);
   }
   if (pw.length > PASSWORT_MAX_LAENGE) {
     return antwort({ fehler: `Passwort darf hoechstens ${PASSWORT_MAX_LAENGE} Zeichen haben.` }, 400);
@@ -127,10 +149,13 @@ Deno.serve(async (req: Request) => {
     return antwort({ fehler: "Passwort muss mindestens ein Sonderzeichen enthalten." }, 400);
   }
 
-  const pn = mitarbeiter.personalnummer as string;
+  // Fingerabdruck-Kennung: Personalnummer bzw. "vertretung:<user_id>"
+  // (gleiche Bildung wie in vertretung-verwalten).
+  const kennung = vertretung ? "vertretung:" + userDaten.user.id : (mitarbeiter.personalnummer as string);
+  const startFp = vertretung ? (vertretung.start_fp ?? "") : mitarbeiter.passwort_fp;
   let wieStart = false;
   for (const geheimnis of fpGeheimnisse(serviceKey)) {
-    if ((await fingerabdruck(pn, pw, geheimnis)) === mitarbeiter.passwort_fp) wieStart = true;
+    if (startFp && (await fingerabdruck(kennung, pw, geheimnis)) === startFp) wieStart = true;
   }
   if (wieStart) {
     return antwort({ fehler: "Das neue Passwort darf nicht dem Startpasswort entsprechen." }, 400);
@@ -142,6 +167,21 @@ Deno.serve(async (req: Request) => {
   });
   if (setzFehler) return antwort({ fehler: intern("Passwort setzen", setzFehler) }, 500);
 
+  if (vertretung) {
+    // Flag nur bei weiterhin aktiver Vertretung loeschen (bedingtes Update).
+    const { error: vFehler } = await admin
+      .from("admins")
+      .update({ muss_pw_aendern: false, start_fp: null })
+      .eq("user_id", userDaten.user.id)
+      .eq("rolle", "disponent")
+      .eq("aktiv", true);
+    if (vFehler) return antwort({ fehler: intern("Speichern", vFehler) }, 500);
+    const eigeneV = sitzungAusToken(token);
+    if (eigeneV) await sitzungenBeenden(admin, userDaten.user.id, eigeneV);
+    return antwort({ ok: true });
+  }
+
+  const pn = mitarbeiter.personalnummer as string;
   // passwort_fp bleibt unveraendert: der Stammlisten-Import erkennt so
   // "Liste unveraendert" und laesst das eigene Passwort in Ruhe.
   const { error: updFehler } = await admin

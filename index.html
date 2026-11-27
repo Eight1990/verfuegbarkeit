@@ -950,7 +950,8 @@
 
         <h3>Benachrichtigungen (Push)</h3>
         <p>Sie können in der App Benachrichtigungen einschalten. Die App erinnert Sie dann vor Ablauf der Abgabefrist
-           an Ihre Verfügbarkeit und meldet freie Schichten aus der Schichtbörse. Die Nachrichten enthalten keinen Namen
+           an Ihre Verfügbarkeit, meldet freie Schichten aus der Schichtbörse und gibt Bescheid, wenn der Plan für die
+           nächste Woche veröffentlicht ist. Die Nachrichten enthalten keinen Namen
            und keine Personalnummer. Benachrichtigungen sind freiwillig und werden erst eingeschaltet, wenn Sie in der App
            auf „Benachrichtigungen aktivieren“ tippen und auf Ihrem Gerät zustimmen.</p>
         <p>Dafür speichern wir zu Ihrem Gerät: die Zustell-Adresse des Push-Dienstes Ihres Browsers mit den zugehörigen
@@ -967,7 +968,8 @@
 
         <h3>Empfänger und Hosting</h3>
         <p>Innerhalb unseres Unternehmens haben nur die für die Einsatzplanung zuständigen Personen und ihre
-           Vertretung Zugriff. In der App sehen andere Mitarbeitende Ihre Angaben nicht.</p>
+           Vertretung Zugriff. In Abwesenheit vertritt eine weitere Disponentin von ZiG; sie sieht dieselben Daten.
+           In der App sehen andere Mitarbeitende Ihre Angaben nicht.</p>
         <p>Unser Kunde FedEx, bei dem Sie im Rahmen der Arbeitnehmerüberlassung eingesetzt werden, erhält von uns den
            Einsatzplan mit Ihrem Namen, also die Angabe, an welchen Tagen und in welchen Schichten Sie dort arbeiten.
            Verfügbarkeiten, Lohnangaben und Passwörter erhält FedEx nicht.</p>
@@ -1078,7 +1080,9 @@ const CONFIG = {
   // Startpasswort (Reset durch den Admin): gleiche Regel in der Edge Function reset-passwort
   PASSWORT_MIN:      10,
   // Eigenes Passwort: gleiche Regel in der Edge Function passwort-setzen
-  PASSWORT_MIN_EIGEN: 8
+  PASSWORT_MIN_EIGEN: 8,
+  // Eigenes Passwort der Vertretung (Entscheidung Max 2026-11-27): gleiche Regel in passwort-setzen
+  PASSWORT_MIN_VERTRETUNG: 12
 };
 
 /* =====================================================================
@@ -1146,6 +1150,9 @@ const TEXTE_DE = {
   btn_pwa_speichern:     "Passwort speichern",
   btn_pwa_abmelden:      "Abmelden",
   pwa_zu_kurz:           "Das Passwort muss mindestens 8 Zeichen haben.",
+  // Nur Vertretung (Admin-Bereich bleibt Deutsch, daher ohne Uebersetzung)
+  pwa_hinweis_vertretung: "Bitte lege jetzt ein eigenes Passwort fest. Es muss mindestens 12 Zeichen lang sein und mindestens eine Ziffer und ein Sonderzeichen enthalten (z. B. ! ? # . -).",
+  pwa_zu_kurz_vertretung: "Das Passwort muss mindestens 12 Zeichen haben.",
   pwa_keine_ziffer:      "Das Passwort muss mindestens eine Ziffer enthalten.",
   pwa_kein_sonderzeichen: "Das Passwort muss mindestens ein Sonderzeichen enthalten.",
   pwa_ungleich:          "Die beiden Passwörter stimmen nicht überein.",
@@ -2138,6 +2145,7 @@ function verbindungAufbauen() {
 ===================================================================== */
 const zustand = {
   personalnummer: null,
+  pwVertretungEmail: null,  // nur fuer die Neuanmeldung nach dem Pflicht-Passwortwechsel der Vertretung
   kw: null,                 // "2026-09-28"
   frist: null,              // ISO-Zeitpunkt
   bearbeitbar: false,
@@ -2243,10 +2251,23 @@ async function anmeldenAdmin() {
 
   const { data: istAdmin } = await sb.rpc("is_admin");
   if (!istAdmin) {
-    await sb.auth.signOut();
-    knopf.disabled = false;
-    loginFehler(TEXTE.fehler_kein_admin);
-    return;
+    // Neue Vertretung (Migration 0018) mit Startpasswort: is_admin() ist erst nach dem
+    // Pflicht-Passwortwechsel true. Nicht abmelden, sondern zur Passwort-Maske
+    // (weiterNachAnmeldung erkennt den Fall ueber muss_passwort_aendern()).
+    let pwWechselVertretung = false;
+    try {
+      const { data: mussPw } = await sb.rpc("muss_passwort_aendern");
+      if (mussPw === true) {
+        const { data: pnDb } = await sb.rpc("current_personalnummer");
+        pwWechselVertretung = !pnDb;
+      }
+    } catch (_) { pwWechselVertretung = false; }
+    if (!pwWechselVertretung) {
+      await sb.auth.signOut();
+      knopf.disabled = false;
+      loginFehler(TEXTE.fehler_kein_admin);
+      return;
+    }
   }
 
   $("apw-eingabe").value = "";
@@ -2341,6 +2362,27 @@ async function weiterNachAnmeldung() {
 
   const { data: pn } = await sb.rpc("current_personalnummer");
   if (!pn) {
+    // Vertretung (Migration 0018) mit offenem Pflicht-Passwortwechsel: is_admin() ist dann
+    // false, muss_passwort_aendern() true. Erst das eigene Passwort, danach der Admin-Bereich.
+    const { data: mussPwVertretung } = await sb.rpc("muss_passwort_aendern");
+    if (mussPwVertretung === true) {
+      let email = null;
+      try {
+        const s = await sb.auth.getSession();
+        const u = s && s.data && s.data.session && s.data.session.user;
+        email = u && u.email ? String(u.email) : null;
+      } catch (_) { email = null; }
+      zustand.personalnummer = null;
+      zustand.pwVertretungEmail = email;
+      // Der Admin-Bereich bleibt Deutsch, also auch diese Maske.
+      sprachSetzen("de", false);
+      verbirg($("sprachwahl"));
+      verbirg($("screen-login"));
+      verbirg($("screen-ma"));
+      verbirg($("screen-admin"));
+      pwAendernZeigen();
+      return;
+    }
     await sb.auth.signOut();
     zeigeLogin();
     loginFehler(TEXTE.fehler_kein_zugang);
@@ -2394,6 +2436,8 @@ function pwAendernAufbauen() {
 }
 
 function pwAendernZeigen() {
+  // Vertretung (keine Personalnummer): eigener Hinweis mit 12 Zeichen.
+  $("pwa-hinweis").textContent = zustand.personalnummer ? TEXTE.pwa_hinweis : TEXTE.pwa_hinweis_vertretung;
   $("pwa-neu").value = "";
   $("pwa-wdh").value = "";
   pwaFehler(null);
@@ -2410,7 +2454,9 @@ function pwaFehler(text) {
 
 // Gibt den Fehlertext zurueck oder null, wenn das Passwort die Regeln erfuellt.
 function pwRegelFehler(pw) {
-  if (pw.length < CONFIG.PASSWORT_MIN_EIGEN) return TEXTE.pwa_zu_kurz;
+  if (!zustand.personalnummer) {
+    if (pw.length < CONFIG.PASSWORT_MIN_VERTRETUNG) return TEXTE.pwa_zu_kurz_vertretung;
+  } else if (pw.length < CONFIG.PASSWORT_MIN_EIGEN) return TEXTE.pwa_zu_kurz;
   if (!/[0-9]/.test(pw)) return TEXTE.pwa_keine_ziffer;
   if (!/[^\p{L}\p{N}]/u.test(pw)) return TEXTE.pwa_kein_sonderzeichen;
   return null;
@@ -2437,8 +2483,14 @@ async function pwAendernSpeichern() {
   }
 
   // Mit dem neuen Passwort frisch anmelden, damit die Sitzung sicher passt.
-  const email = zustand.personalnummer.toLowerCase() + "@" + CONFIG.EMAIL_DOMAIN;
-  const { error } = await sb.auth.signInWithPassword({ email: email, password: neu });
+  // Vertretung: keine Personalnummer, angemeldet wird mit ihrer E-Mail.
+  const email = zustand.personalnummer
+    ? zustand.personalnummer.toLowerCase() + "@" + CONFIG.EMAIL_DOMAIN
+    : zustand.pwVertretungEmail;
+  zustand.pwVertretungEmail = null;
+  const { error } = email
+    ? await sb.auth.signInWithPassword({ email: email, password: neu })
+    : { error: true };
   $("pwa-neu").value = "";
   $("pwa-wdh").value = "";
   knopf.disabled = false;
@@ -3232,7 +3284,11 @@ const tresor = {
   gemerkt: false,         // Schluessel kam aus IndexedDB dieses Geraets
   fehler: null,           // Hinweistext fuer die Oberflaeche
   hinweis: null,          // einmalige Info (z. B. uebernommene Zuordnungen)
-  laeuft: null            // laufendes tresorStarten (andere Aufrufer warten darauf)
+  laeuft: null,           // laufendes tresorStarten (andere Aufrufer warten darauf)
+  // Vertretung (Migration 0018, Tresor v2): Zustaende zusaetzlich "einrichten" (noch kein Briefkasten)
+  // und "wartet" (Briefkasten da, Freigabe durch den Haupt-Admin fehlt noch).
+  // Bei der Vertretung ist key = { an: <user_id>, privat: <CryptoKey> } und salt = "vertretung:<user_id>".
+  briefkasten: null       // eigene Zeile aus tresor_zugang (nur Vertretung)
 };
 
 async function tresorModul() {
@@ -3240,11 +3296,49 @@ async function tresorModul() {
   if (!window.Tresor) throw new Error("tresor.js konnte nicht geladen werden.");
   // Eine aeltere tresor.js aus dem Browser-Cache kennt den Minijob-Stand bzw. den Einsatzzeitraum (Teil 5)
   // nicht und liesse beides beim Speichern still weg (die Gegenprobe fiele dann nicht auf).
-  if (typeof window.Tresor.minijobPruefen !== "function" ||
+  // Seit 26.11.2026 muss sie auch Tresor v2 (Vertretung) kennen.
+  if (typeof window.Tresor.minijobPruefen !== "function" || typeof window.Tresor.entschluesseln2 !== "function" ||
       !Array.isArray(window.Tresor.PROFIL_FELDER) || window.Tresor.PROFIL_FELDER.indexOf("einsatz_bis") < 0) {
     throw new Error("tresor.js ist veraltet (Browser-Cache). Bitte die Seite neu laden (Strg+F5).");
   }
   return window.Tresor;
+}
+
+// ---------- Tresor v1/v2: kleine Helfer ----------
+function istVertretung() { return admin.rolle === "disponent"; }
+function huelleAdminZugang(h) { return h && h.v === 2 ? h.zugaenge.find((z) => z.an === "admin") || null : null; }
+function huelleSalz(h) { if (!h) return null; return h.v === 2 ? (huelleAdminZugang(h) || {}).salt || null : h.salt; }
+function huelleIter(h) { return h.v === 2 ? huelleAdminZugang(h).kdf.iter : h.kdf.iter; }
+// Kennung, an der ein Schluessel im Speicher bzw. auf dem Geraet erkannt wird
+function tresorKennung(h) { return istVertretung() ? "vertretung:" + (admin.userId || "") : huelleSalz(h); }
+function tresorSchluesselPasst(h) { return !!tresor.key && !!h && tresor.salt === tresorKennung(h); }
+async function tresorLesen(T, key, h) { return h.v === 2 ? T.entschluesseln2(key, h) : T.entschluesseln(key, h); }
+function vertretungFreigegeben(h, userId) { return !!h && h.v === 2 && h.zugaenge.some((z) => z.an === userId); }
+// Kopien frueherer Vertretungen (Kennung ungleich der aktuellen) – muessen per Rotation weg
+function fremdeKopien(h, aktuellId) { return h && h.v === 2 ? h.zugaenge.filter((z) => z.typ === "pk" && z.an !== aktuellId) : []; }
+// Freigabe gilt nur, wenn der Fingerabdruck der Kopie zum aktuellen Briefkasten passt
+async function freigabePasst(T, h, brief) {
+  if (!brief || !h || h.v !== 2) return false;
+  const fp = T.zugangFingerabdruck(h, brief.user_id);
+  return !!fp && fp === await T.pruefcode(brief.oeffentlich);
+}
+// Beim Passwortwechsel: Vertretungen behalten, deren Briefkasten noch zum bestaetigten Fingerabdruck passt
+async function vertretungenZumBehalten(T, h) {
+  const liste = [];
+  for (const z of (h && h.v === 2 ? h.zugaenge : [])) {
+    if (z.typ !== "pk") continue;
+    let brief = null;
+    try { brief = await briefkastenLesen(z.an); } catch (_) { brief = null; }
+    if (brief && await freigabePasst(T, h, brief)) liste.push({ an: z.an, oeffentlich: brief.oeffentlich });
+  }
+  return liste;
+}
+
+// Briefkasten der Vertretung (eigene Zeile in tresor_zugang; RLS: nur sie selbst und der Haupt-Admin)
+async function briefkastenLesen(userId) {
+  const r = await sb.from("tresor_zugang").select("user_id, oeffentlich, privat_verpackt, pruefcode, angelegt_am").eq("user_id", userId);
+  if (r.error) throw new Error("Tresor-Zugang nicht lesbar: " + r.error.message);
+  return (r.data || []).find((z) => z.user_id === userId) || null;
 }
 
 // ---------- IndexedDB: gemerkter Geraeteschluessel ----------
@@ -3317,16 +3411,17 @@ async function tresorStartenIntern() {
     tresor.version = zeile.version;
     tresor.aktualisiert = zeile.aktualisiert_am;
     tresor.dateiname = zeile.dateiname;
-    tresor.huelle = T.huelleDekodieren(zeile.inhalt_base64);
-    if (tresor.key && tresor.salt === tresor.huelle.salt) {
-      tresorKlartextUebernehmen(await T.entschluesseln(tresor.key, tresor.huelle));
+    tresor.huelle = T.huelleDekodierenAlle(zeile.inhalt_base64);
+    if (istVertretung()) { await vertretungStarten(T); return; }
+    if (tresorSchluesselPasst(tresor.huelle)) {
+      tresorKlartextUebernehmen(await tresorLesen(T, tresor.key, tresor.huelle));
       tresor.zustand = "offen";
       return;
     }
     const gemerkt = await geraeteSchluesselLesen();
-    if (gemerkt && gemerkt.key && gemerkt.salt === tresor.huelle.salt) {
+    if (gemerkt && gemerkt.key && gemerkt.salt === tresorKennung(tresor.huelle)) {
       try {
-        tresorKlartextUebernehmen(await T.entschluesseln(gemerkt.key, tresor.huelle));
+        tresorKlartextUebernehmen(await tresorLesen(T, gemerkt.key, tresor.huelle));
         tresor.key = gemerkt.key; tresor.salt = gemerkt.salt; tresor.gemerkt = true;
         tresor.zustand = "offen";
         await zuordnungAltMigrieren();
@@ -3346,12 +3441,81 @@ async function tresorStartenIntern() {
   }
 }
 
+// Vertretung: Briefkasten pruefen, gemerkten privaten Schluessel versuchen.
+// Zustaende: einrichten (kein Briefkasten) | gesperrt (Passwort noetig) | wartet (keine Freigabe) | offen
+async function vertretungStarten(T) {
+  tresor.briefkasten = await briefkastenLesen(admin.userId);
+  if (!tresor.briefkasten) {
+    tresor.key = null; tresor.salt = null; tresor.inhalt = null; tresor.gemerkt = false;
+    stammProfileUebernehmen([]);
+    tresor.zustand = "einrichten";
+    return;
+  }
+  if (!tresor.key) {
+    const gemerkt = await geraeteSchluesselLesen();
+    if (gemerkt && gemerkt.key && gemerkt.salt === tresorKennung(tresor.huelle)) {
+      tresor.key = gemerkt.key; tresor.salt = gemerkt.salt; tresor.gemerkt = true;
+    }
+  }
+  if (!tresor.key) { tresorZuruecksetzenGesperrt(); return; }
+  await vertretungOeffnenVersuchen(T);
+}
+async function vertretungOeffnenVersuchen(T) {
+  if (!tresor.huelle || tresor.huelle.v !== 2 || !vertretungFreigegeben(tresor.huelle, admin.userId)) {
+    tresor.inhalt = null; stammProfileUebernehmen([]);
+    tresor.zustand = "wartet";
+    return;
+  }
+  try {
+    tresorKlartextUebernehmen(await T.entschluesseln2(tresor.key, tresor.huelle));
+    tresor.zustand = "offen";
+  } catch (e) {
+    tresor.inhalt = null; stammProfileUebernehmen([]);
+    tresor.zustand = "wartet";
+    tresor.fehler = String(e.message || e);
+  }
+}
+
+// Vertretung, erstes Mal: Schluesselpaar erzeugen, privaten Teil mit IHREM Tresor-Passwort verschluesseln,
+// Briefkasten (oeffentlicher Schluessel + verschluesselter privater) in tresor_zugang ablegen.
+async function vertretungEinrichten(passwort, merken) {
+  const T = await tresorModul();
+  if (!istVertretung() || !admin.userId) throw new Error("Nur für das Konto der Vertretung.");
+  const paar = await T.schluesselpaarNeu(passwort);
+  const zeile = { user_id: admin.userId, oeffentlich: paar.oeffentlich, privat_verpackt: paar.privat_verpackt, pruefcode: paar.pruefcode };
+  const r = await sb.from("tresor_zugang").upsert(zeile, { onConflict: "user_id" }).select("user_id");
+  if (r.error) throw new Error("Tresor-Zugang nicht gespeichert: " + r.error.message);
+  tresor.key = { an: admin.userId, privat: paar.privat };
+  tresor.salt = tresorKennung(tresor.huelle);
+  tresor.gemerkt = false;
+  if (merken) await tresorMerken();
+  await tresorStarten();
+}
+
+// Vertretung: Briefkasten loeschen (Passwort vergessen). Danach neu einrichten und neu freigeben lassen.
+async function vertretungZuruecksetzen() {
+  const r = await sb.from("tresor_zugang").delete().eq("user_id", admin.userId);
+  if (r.error) throw new Error("Tresor-Zugang nicht gelöscht: " + r.error.message);
+  await geraeteSchluesselLoeschen();
+  tresor.key = null; tresor.salt = null; tresor.gemerkt = false; tresor.briefkasten = null;
+  await tresorStarten();
+}
+
 async function tresorEntsperren(passwort, merken) {
   const T = await tresorModul();
+  if (istVertretung()) {
+    if (!tresor.briefkasten) throw new Error("Dein Tresor-Zugang ist noch nicht eingerichtet.");
+    const privat = await T.privatOeffnen(passwort, tresor.briefkasten.oeffentlich, tresor.briefkasten.privat_verpackt);
+    tresor.key = { an: admin.userId, privat: privat };
+    tresor.salt = tresorKennung(tresor.huelle); tresor.gemerkt = false; tresor.fehler = null;
+    if (merken) await tresorMerken();
+    await vertretungOeffnenVersuchen(T);
+    return;
+  }
   if (tresor.zustand !== "gesperrt" || !tresor.huelle) throw new Error("Es gibt keinen gesperrten Tresor.");
-  const key = await T.schluesselAbleiten(passwort, T.vonB64(tresor.huelle.salt), tresor.huelle.kdf.iter);
-  const inhalt = await T.entschluesseln(key, tresor.huelle); // wirft bei falschem Passwort
-  tresor.key = key; tresor.salt = tresor.huelle.salt; tresor.gemerkt = false; tresor.fehler = null;
+  const key = await T.schluesselAbleiten(passwort, T.vonB64(huelleSalz(tresor.huelle)), huelleIter(tresor.huelle));
+  const inhalt = await tresorLesen(T, key, tresor.huelle); // wirft bei falschem Passwort
+  tresor.key = key; tresor.salt = huelleSalz(tresor.huelle); tresor.gemerkt = false; tresor.fehler = null;
   tresorKlartextUebernehmen(inhalt);
   tresor.zustand = "offen";
   if (merken) await tresorMerken();
@@ -3388,12 +3552,23 @@ async function tresorAktualisieren() {
     return true;
   }
   if (zeile.version === tresor.version) return false;
-  const huelle = T.huelleDekodieren(zeile.inhalt_base64);
+  const huelle = T.huelleDekodierenAlle(zeile.inhalt_base64);
   const uebernehmen = () => { tresor.huelle = huelle; tresor.version = zeile.version; tresor.aktualisiert = zeile.aktualisiert_am; tresor.dateiname = zeile.dateiname; };
-  if (tresor.key && tresor.salt === huelle.salt) {
+  if (istVertretung()) {
+    // Vertretung: ihr Schluessel aendert sich nie; ob sie (noch) freigegeben ist, steht in der Huelle
+    uebernehmen();
+    if (!tresor.key) { tresorZuruecksetzenGesperrt(); return true; }
+    const vorher = tresor.zustand;
+    await vertretungOeffnenVersuchen(T);
+    if (vorher === "offen" && tresor.zustand !== "offen") {
+      tresor.fehler = "Max hat die Tresor-Freigabe für dieses Konto zurückgenommen oder erneuert.";
+    }
+    return true;
+  }
+  if (tresorSchluesselPasst(huelle)) {
     // gleiches Passwort: erst entschluesseln, dann alles zusammen uebernehmen
     let inhalt;
-    try { inhalt = await T.entschluesseln(tresor.key, huelle); }
+    try { inhalt = await tresorLesen(T, tresor.key, huelle); }
     catch (e) {
       uebernehmen();
       tresorZuruecksetzenGesperrt();
@@ -3422,26 +3597,48 @@ async function tresorAktualisieren() {
 // und Gegenprobe: zurueckgelesen, entschluesselt, verglichen.
 //   opt.neuesPasswort  neuen Schluessel ableiten (Anlegen, Passwort aendern, Passwort vergessen)
 //   opt.merken         Schluessel danach auf diesem Geraet merken
+//   Tresor v2 (Vertretung): Ohne neues Passwort schreibt jeder Berechtigte mit seinem Zugang weiter.
+//   Neues Passwort (nur Haupt-Admin): bei offenem v2-Tresor wird nur seine Schluessel-Kopie neu verpackt
+//   (die Vertretung bleibt freigegeben); ohne offenen Tresor oder ohne Tresor entsteht ein neuer v2-Tresor.
 async function tresorSchreiben(inhalt, opt) {
   opt = opt || {};
   const T = await tresorModul();
   const geprueft = T.inhaltPruefen(inhalt);
-  let key = tresor.key, salt = tresor.salt;
-  let iter = tresor.huelle ? tresor.huelle.kdf.iter : T.KDF.iter;
+  const sitzung = await sb.auth.getSession();
+  const by = sitzung && sitzung.data && sitzung.data.session && sitzung.data.session.user
+    ? String(sitzung.data.session.user.id) : "";
+  const meta = { updated_at: new Date().toISOString(), by: by };
+  let key = tresor.key, salt = tresor.salt, huelle;
   if (opt.neuesPasswort !== undefined) {
+    if (istVertretung()) throw new Error("Das Tresor-Passwort legt nur Max fest.");
     const meldung = T.passwortPruefen(opt.neuesPasswort);
     if (meldung) throw new Error(meldung);
     const salzBytes = T.salzNeu();
     salt = T.b64(salzBytes);
-    iter = T.KDF.iter;
-    key = await T.schluesselAbleiten(opt.neuesPasswort, salzBytes, iter);
+    key = await T.schluesselAbleiten(opt.neuesPasswort, salzBytes, T.KDF.iter);
+    if (tresor.huelle && tresor.huelle.v === 2 && tresor.zustand === "offen" && tresor.key) {
+      const behalten = await vertretungenZumBehalten(T, tresor.huelle);
+      const rotiert = await T.passwortWechseln2(tresor.key, tresor.huelle, key, salt, T.KDF.iter, behalten, meta);
+      huelle = await T.verschluesseln2(key, rotiert, geprueft, meta);
+    } else if (!tresor.huelle || tresor.huelle.v === 2) {
+      huelle = await T.huelle2Neu(key, salt, T.KDF.iter, geprueft, meta);
+    } else {
+      huelle = await T.verschluesseln(key, salt, T.KDF.iter, geprueft, meta);
+    }
+  } else {
+    if (!key || !salt || tresor.zustand !== "offen") throw new Error("Der Tresor ist gesperrt. Bitte zuerst entsperren.");
+    huelle = tresor.huelle && tresor.huelle.v === 2
+      ? await T.verschluesseln2(key, tresor.huelle, geprueft, meta)
+      : await T.verschluesseln(key, salt, huelleIter(tresor.huelle), geprueft, meta);
   }
-  if (!key || !salt) throw new Error("Der Tresor ist gesperrt. Bitte zuerst entsperren.");
-  const sitzung = await sb.auth.getSession();
-  const by = sitzung && sitzung.data && sitzung.data.session && sitzung.data.session.user
-    ? String(sitzung.data.session.user.id) : "";
-  const huelle = await T.verschluesseln(key, salt, iter, geprueft, { updated_at: new Date().toISOString(), by: by });
-  const inhaltBase64 = T.huelleKodieren(huelle);
+  return tresorHuelleSchreiben(T, huelle, key, salt, geprueft, opt);
+}
+
+// Fertige Huelle mit Versionspruefung speichern, Gegenprobe, Zustand uebernehmen.
+// Auch fuer Freigabe, Entziehen und Umstellen (dort bleibt der Inhalt gleich).
+async function tresorHuelleSchreiben(T, huelle, key, salt, geprueft, opt) {
+  opt = opt || {};
+  const inhaltBase64 = huelle.v === 2 ? T.huelle2Kodieren(huelle) : T.huelleKodieren(huelle);
   let r;
   if (tresor.version === null) {
     r = await sb.from("app_dateien")
@@ -3459,12 +3656,12 @@ async function tresorSchreiben(inhalt, opt) {
   // Gegenprobe
   const zurueck = await tresorZeileLesen(true);
   if (!zurueck) throw new Error("Gegenprobe fehlgeschlagen: Der Tresor ist nach dem Speichern nicht mehr vorhanden.");
-  const huelle2 = T.huelleDekodieren(zurueck.inhalt_base64);
-  const inhalt2 = await T.entschluesseln(key, huelle2);
-  if (JSON.stringify(inhalt2) !== JSON.stringify(geprueft)) {
+  const huelle2 = T.huelleDekodierenAlle(zurueck.inhalt_base64);
+  const inhalt2 = await tresorLesen(T, key, huelle2);
+  if (JSON.stringify(inhalt2) !== JSON.stringify(geprueft) || JSON.stringify(huelle2) !== JSON.stringify(huelle)) {
     throw new Error("Gegenprobe fehlgeschlagen: Der gespeicherte Tresor weicht vom Gesendeten ab.");
   }
-  tresor.key = key; tresor.salt = salt; tresor.huelle = huelle2;
+  tresor.key = key; tresor.salt = istVertretung() ? tresorKennung(huelle2) : salt; tresor.huelle = huelle2;
   tresor.version = zurueck.version; tresor.aktualisiert = zurueck.aktualisiert_am; tresor.dateiname = zurueck.dateiname;
   tresorKlartextUebernehmen(inhalt2);
   tresor.zustand = "offen"; tresor.fehler = null;
@@ -3537,17 +3734,19 @@ function tresorMinijob() {
    adminZeichnen setzen, weil adminZeichnen sie zuerst loescht.
 ===================================================================== */
 const WOCHEN_ANSICHTEN = new Set(["start", "woche", "zeiten", "export", "boerse"]);
-const MEHR_ANSICHTEN = new Set(["zeiten", "vorlage", "dispo", "export", "tresor", "push"]);
+const MEHR_ANSICHTEN = new Set(["zeiten", "vorlage", "dispo", "export", "tresor", "push", "vertretung", "fedexmail"]);
 const ANSICHT_TITEL = {
   woche: "Wochenplanung", mitarbeiter: "Mitarbeiter", mehr: "Einstellungen", zeiten: "Zeiten und Frist",
   vorlage: "Dispo-Vorlage", dispo: "Fertige Dispo einlesen", export: "Verfügbarkeiten exportieren", tresor: "Tresor",
-  nachfrist: "Abgabe für eine Person: öffnen oder selbst eintragen", boerse: "Schichtbörse", push: "Benachrichtigungen (Push)"
+  nachfrist: "Abgabe für eine Person: öffnen oder selbst eintragen", boerse: "Schichtbörse", push: "Benachrichtigungen (Push)", vertretung: "Vertretung",
+  fedexmail: "FedEx-Mail"
 };
 // Funktionsdeklarationen sind gehoisted, deshalb darf die Zuordnung hier oben stehen.
 const ADMIN_ANSICHTEN = {
   start: adminStart, woche: adminWoche, mitarbeiter: adminMitarbeiter, mehr: adminMehr,
   zeiten: adminZeiten, vorlage: adminVorlage, dispo: adminPlanung, export: adminExport, tresor: adminTresor,
-  nachfrist: adminNachfrist, boerse: adminBoerse, push: adminPush
+  nachfrist: adminNachfrist, boerse: adminBoerse, push: adminPush, vertretung: adminVertretung,
+  fedexmail: adminFedexMail
 };
 
 function adminAnsicht(id) {
@@ -3783,6 +3982,8 @@ function tresorKurz() {
   if (tresor.zustand === "gesperrt") return "Tresor gesperrt";
   if (tresor.zustand === "leer") return "Tresor noch nicht angelegt";
   if (tresor.zustand === "fehler") return "Tresor: Fehler";
+  if (tresor.zustand === "einrichten") return "Tresor-Zugang noch nicht eingerichtet";
+  if (tresor.zustand === "wartet") return "Tresor: wartet auf Freigabe durch Max";
   return "Tresor wird geladen";
 }
 function tresorQuelleText() {
@@ -4101,7 +4302,9 @@ function adminMehr(ziel) {
   ziel.appendChild(startKnopf("Fertige Dispo einlesen (Ausnahme)", "Nur wenn die Dispo außerhalb der App geändert wurde", () => adminAnsicht("dispo")).knopf);
   ziel.appendChild(startKnopf("Verfügbarkeiten exportieren (CSV)", "Für Excel oder eine eigene Auswertung", () => adminAnsicht("export")).knopf);
   ziel.appendChild(startKnopf("Benachrichtigungen (Push)", admin.pushStatus ? "Push an bei " + admin.pushStatus.size + " · Erinnerungszeiten · Test-Push" : "Erinnerungszeiten · Test-Push an mein Gerät", () => adminAnsicht("push")).knopf);
-  ziel.appendChild(startKnopf("Tresor", tresorKurz() + (tresor.zustand === "offen" ? " · Passwort ändern, Gerät vergessen" : ""), () => adminAnsicht("tresor")).knopf);
+  ziel.appendChild(startKnopf("FedEx-Mail", "Empfänger für den Mail-Entwurf mit der FedEx-Datei", () => adminAnsicht("fedexmail")).knopf);
+  ziel.appendChild(startKnopf("Tresor", tresorKurz() + (tresor.zustand === "offen" ? (istVertretung() ? " · Gerät vergessen" : " · Passwort ändern, Gerät vergessen") : ""), () => adminAnsicht("tresor")).knopf);
+  if (!istVertretung()) ziel.appendChild(startKnopf("Vertretung", "Konto für deine Vertretung anlegen, freigeben, sperren", () => adminAnsicht("vertretung")).knopf);
   if (!st) adminStatusLaden().then(() => { if (admin.ansicht === "mehr") adminZeichnen(); }).catch(() => { /* Infos bleiben allgemein */ });
 }
 
@@ -4480,6 +4683,75 @@ function boerseHinweisKopieren(knopf, textFeld) {
   else vonHand();
 }
 
+// ---------- FedEx-Mail: Entwurf im Mailprogramm (Migration 0020) ----------
+// Regel 8: Die App sendet nichts. Sie oeffnet nur einen Entwurf; Datei anhaengen und senden macht Max.
+// Empfaenger stehen nie im Code, nur in admin_einstellungen.fedex_mail_an (nur Admins lesen).
+const FEDEX_MAIL_ADRESSE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
+function fedexMailEmpfaengerLaden() {
+  return Promise.resolve()
+    .then(() => sb.from("admin_einstellungen").select("schluessel, wert").eq("schluessel", "fedex_mail_an").maybeSingle())
+    .then((r) => (r && !r.error && r.data && typeof r.data.wert === "string") ? r.data.wert : "", () => "");
+}
+function fedexMailAdressen(wert) {
+  return String(wert || "").split(/[;,]/).map((s) => s.trim()).filter((s) => s && s.length <= 254 && FEDEX_MAIL_ADRESSE.test(s));
+}
+// Letzter Tag der Woche laut week_days (wie die FedEx-Datei, auch ein gesperrter Tag); Rueckfall: Freitag
+async function fedexMailWochenende(kw) {
+  try {
+    const r = await sb.from("week_days").select("datum").eq("kw_start_datum", kw).order("datum");
+    const liste = ((r && !r.error && r.data) ? r.data : []).map((t) => t.datum).sort();
+    if (liste.length) return liste[liste.length - 1];
+  } catch (_) { /* Rueckfall unten */ }
+  return addTage(kw, 4);
+}
+// Betreff und Text exakt nach Vorgabe Max (2026-11-27)
+function fedexMailTexte(kw, bis) {
+  const zeitraum = "KW " + isoKw(alsDatum(kw)).kw + " (" + tagKurz(kw) + " bis " + datumLang(bis) + ")";
+  return {
+    betreff: "ZiG Planung FedEx " + zeitraum,
+    text: "Hallo zusammen,\n\nanbei die Planung von ZiG für " + zeitraum + ".\n\n\nViele Grüße"
+  };
+}
+function fedexMailLink(adressen, betreff, text) {
+  const an = adressen.map((a) => a.replace(/%/g, "%25")).join(",");
+  return "mailto:" + an + "?subject=" + encodeURIComponent(betreff) +
+    "&body=" + encodeURIComponent(String(text).replace(/\r?\n/g, "\r\n"));
+}
+// Nach erfolgreichem Download: Entwurf oeffnen (unsichtbarer Link) und Hinweis an die Meldung anhaengen.
+// empfaengerPromise wurde beim Klick gestartet (frisch geladen); art/text = bisherige Meldung.
+async function fedexMailEntwurf(kw, dateiname, empfaengerPromise, art, text) {
+  try {
+    const [wert, bis] = await Promise.all([Promise.resolve(empfaengerPromise).catch(() => ""), fedexMailWochenende(kw)]);
+    const adressen = fedexMailAdressen(wert);
+    const t = fedexMailTexte(kw, bis);
+    const href = fedexMailLink(adressen, t.betreff, t.text);
+    const a = document.createElement("a");
+    a.href = href;
+    a.target = "_blank";      // Outlook Web als Mailprogramm: die App-Seite bleibt offen
+    a.rel = "noopener";
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    let hinweis = "Mail-Entwurf geöffnet. Bitte die heruntergeladene Datei " + dateiname + " in die Mail ziehen und selbst senden.";
+    if (!adressen.length) hinweis += " Empfänger unter Einstellungen › FedEx-Mail eintragen.";
+    adminMeldung(art || "gut", (text ? text + " " : "") + hinweis);
+    // Falls der Browser das Oeffnen blockiert hat: derselbe Entwurf zum Antippen
+    const box = $("admin-meldung");
+    if (box) {
+      const nochmal = document.createElement("a");
+      nochmal.href = href;
+      nochmal.target = "_blank";
+      nochmal.rel = "noopener";
+      nochmal.textContent = "Kein Entwurf zu sehen? Hier öffnen.";
+      box.appendChild(document.createTextNode(" "));
+      box.appendChild(nochmal);
+    }
+  } catch (e) {
+    adminMeldung("info", (text ? text + " " : "") + "Mail-Entwurf konnte nicht geöffnet werden: " + String((e && e.message) || e));
+  }
+}
+
 // FedEx-Datei aus der VEROEFFENTLICHTEN Planung (mit Boersen-Aenderungen). Freie Schichten bleiben
 // als leere Zeile mit Uhrzeit stehen. Max sendet die Datei selbst (Regel 8).
 async function boerseFedexDatei(knopf, d) {
@@ -4501,6 +4773,7 @@ async function boerseFedexDatei(knopf, d) {
     return;
   }
   knopf.disabled = true;
+  const mailAn = fedexMailEmpfaengerLaden();   // beim Klick frisch laden
   try {
     await autoBibliothekenLaden();
     if (!auto.vorlage) await autoVorlageAusDbLaden();
@@ -4511,7 +4784,8 @@ async function boerseFedexDatei(knopf, d) {
     }));
     const k = isoKw(alsDatum(d.kw));
     const x = await DispoExport.fedexDatei(JSZip, auto.vorlage.bytes, { tage: r.tage, eintraege: eintraege }, { kw: k.kw });
-    datenSpeichern(x.bytes, "ZiG_Planung_FedEx_KW" + k.kw + "_" + k.jahr + ".xlsx",
+    const dateiname = "ZiG_Planung_FedEx_KW" + k.kw + "_" + k.jahr + ".xlsx";
+    datenSpeichern(x.bytes, dateiname,
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     const v = await sb.rpc("fedex_datei_vermerken", { p_kw: d.kw });
     let text = "Datei für FedEx erstellt (" + x.belegt + " Plätze belegt" + (offen.length ? ", " + offen.length + " unbesetzt" : "") + "). Senden machst du selbst.";
@@ -4519,6 +4793,7 @@ async function boerseFedexDatei(knopf, d) {
       x.nichtUntergebracht.slice(0, 5).join(", ") + ") – bitte von Hand ergänzen.";
     if (v.error) text += " (Zeitpunkt nicht vermerkt: " + v.error.message + ")";
     adminMeldung(x.nichtUntergebracht.length || v.error ? "info" : "gut", text);
+    await fedexMailEntwurf(d.kw, dateiname, mailAn, x.nichtUntergebracht.length || v.error ? "info" : "gut", text);
     return true;
   } catch (e) {
     adminMeldung("schlecht", String(e.message || e));
@@ -4913,16 +5188,22 @@ function tresorKarte(ziel, modus, ohneVergessen) {
     karte.appendChild(b);
     return;
   }
-  if (z === "leer") tresorFormularAnlegen(karte);
-  else if (z === "gesperrt") tresorFormularOeffnen(karte, ohneVergessen);
+  if (z === "einrichten") tresorFormularEinrichten(karte);
+  else if (z === "wartet") tresorKarteWartet(karte);
+  else if (z === "leer" && istVertretung()) {
+    karte.appendChild(el("h2", null, "Tresor"));
+    karte.appendChild(el("p", "hinweisbox", "Max hat noch keinen Tresor angelegt. Bis dahin zeigt die App nur Personalnummern."));
+  }
+  else if (z === "leer") tresorFormularAnlegen(karte);
+  else if (z === "gesperrt") tresorFormularOeffnen(karte, ohneVergessen || istVertretung());
 }
 
 function tresorFormularAnlegen(karte) {
   karte.appendChild(el("h2", null, "Tresor anlegen"));
   karte.appendChild(el("p", "hinweisbox",
     "Namen und Profile der Mitarbeiter werden verschlüsselt gespeichert. Nur wer dieses Tresor-Passwort kennt, sieht Namen – " +
-    "auch der Datenbank-Anbieter nicht. Gib es deiner Vertretung persönlich weiter (nicht per Chat oder E-Mail) und bewahre es im Passwortmanager auf."));
-  const pw1 = passwortFeld("Tresor-Passwort (mindestens 12 Zeichen, am besten ein Satz)", "new-password");
+    "auch der Datenbank-Anbieter nicht. Gib es nie weiter und bewahre es im Passwortmanager auf. Deine Vertretung bekommt einen eigenen Zugang (Einstellungen › Vertretung)."));
+  const pw1 = passwortFeld("Tresor-Passwort (mindestens 16 Zeichen, am besten ein Satz)", "new-password");
   const pw2 = passwortFeld("Tresor-Passwort wiederholen", "new-password");
   const merken = kontrollKaestchen("Auf diesem Gerät merken (bis zum Abmelden; nur auf dem eigenen Dienstgerät)", false);
   const fehler = el("div");
@@ -4977,6 +5258,21 @@ function tresorFormularOeffnen(karte, ohneVergessen) {
   };
   b.onclick = oeffnen;
   pw.addEventListener("keydown", (ev) => { if (ev.key === "Enter") oeffnen(); });
+  if (istVertretung()) {
+    const dv = el("details", "block");
+    dv.style.marginTop = "12px";
+    dv.appendChild(el("summary", null, "Tresor-Passwort vergessen?"));
+    dv.appendChild(el("p", null, "Du legst deinen Zugang neu an. Danach muss Max dich noch einmal freigeben."));
+    const bN = mittlererKnopf("Zugang neu einrichten", true);
+    bN.onclick = async () => {
+      bN.disabled = true;
+      try { await vertretungZuruecksetzen(); admin.status = null; adminZeichnen(); }
+      catch (e) { bN.disabled = false; dv.appendChild(el("div", "meldung schlecht", String(e.message || e))); }
+    };
+    dv.appendChild(bN);
+    karte.appendChild(dv);
+    return;
+  }
   if (ohneVergessen) return;
   const d = el("details", "block");
   d.style.marginTop = "12px";
@@ -4995,7 +5291,7 @@ function adminTresor(ziel) {
   st.appendChild(el("h2", null, "Tresor"));
   const zeilen = [];
   zeilen.push(z === "offen" ? "✓ Tresor offen" + (tresor.gemerkt ? " · auf diesem Gerät gemerkt" : " · auf diesem Gerät nicht gemerkt")
-    : z === "gesperrt" ? "Tresor gesperrt" : z === "leer" ? "Noch nicht angelegt" : z === "fehler" ? "Fehler: " + tresor.fehler : "Wird geladen …");
+    : z === "gesperrt" ? "Tresor gesperrt" : z === "leer" ? "Noch nicht angelegt" : z === "fehler" ? "Fehler: " + tresor.fehler : tresorKurz());
   if (z === "offen") zeilen.push(Object.keys(stammProfile).length + " Profile" + tresorQuelleText());
   if (tresor.version !== null && tresor.aktualisiert) {
     zeilen.push("Zuletzt gespeichert " + zeitpunktText(tresor.aktualisiert) + " · Version " + tresor.version +
@@ -5005,57 +5301,58 @@ function adminTresor(ziel) {
   ziel.appendChild(st);
 
   if (z !== "offen") { tresorKarte(ziel, "inline", true); }
+  if (istVertretung()) {
+    // Vertretung: eigener Zugang; Passwort und Ueberschreiben des Tresors gehoeren nur Max.
+    if (z === "offen") {
+      const kv = el("div", "karte");
+      kv.appendChild(el("h2", null, "Mein Tresor-Zugang"));
+      kv.appendChild(el("p", "hinweisbox", "Du öffnest den Tresor mit deinem eigenen Tresor-Passwort. Max hat dich dafür freigegeben."));
+      ziel.appendChild(kv);
+      ziel.appendChild(tresorGeraetKarte());
+    }
+    return;
+  }
   if (z === "offen") {
     if (tresor.hinweis) { ziel.appendChild(el("div", "meldung info", tresor.hinweis)); tresor.hinweis = null; }
+    const istV2 = !!tresor.huelle && tresor.huelle.v === 2;
+    if (!istV2) ziel.appendChild(tresorUmstellenKarte());
     // Passwort aendern
     const ka = el("div", "karte");
     ka.appendChild(el("h2", null, "Tresor-Passwort ändern"));
-    ka.appendChild(el("p", "hinweisbox", "Danach müssen alle anderen Geräte (auch die Vertretung) das neue Passwort einmal eingeben."));
+    ka.appendChild(el("p", "hinweisbox", istV2
+      ? "Dein Tresor-Passwort gibst du nie weiter. Die Vertretung hat einen eigenen Zugang und ist vom Wechsel nicht betroffen."
+      : "Danach müssen alle anderen Geräte (auch die Vertretung) das neue Passwort einmal eingeben."));
     const alt = passwortFeld("Aktuelles Tresor-Passwort", "current-password");
-    const neu1 = passwortFeld("Neues Tresor-Passwort (mindestens 12 Zeichen, am besten ein Satz)", "new-password");
+    const neu1 = passwortFeld("Neues Tresor-Passwort (mindestens 16 Zeichen, am besten ein Satz)", "new-password");
     const neu2 = passwortFeld("Neues Passwort wiederholen", "new-password");
     const cbV = kontrollKaestchen("Ich gebe das neue Passwort meiner Vertretung persönlich weiter", false);
     const fehlerA = el("div");
     const bA = mittlererKnopf("Passwort ändern");
-    [alt, neu1, neu2, cbV.label, bA, fehlerA].forEach((x) => ka.appendChild(x));
+    [alt, neu1, neu2, istV2 ? null : cbV.label, bA, fehlerA].forEach((x) => { if (x) ka.appendChild(x); });
     bA.onclick = async () => {
       fehlerA.textContent = "";
       try {
         const T = await tresorModul();
-        if (!cbV.cb.checked) throw new Error("Bitte bestätigen, dass die Vertretung das neue Passwort persönlich bekommt.");
+        if (!istV2 && !cbV.cb.checked) throw new Error("Bitte bestätigen, dass die Vertretung das neue Passwort persönlich bekommt.");
         const m = neu1.value !== neu2.value ? "Die beiden neuen Eingaben sind verschieden." : T.passwortPruefen(neu1.value);
         if (m) throw new Error(m);
         bA.disabled = true; bA.textContent = TEXTE.laedt;
         await tresorAktualisieren();
         if (tresor.zustand !== "offen") throw new Error("Der Tresor wurde inzwischen auf einem anderen Gerät geändert. Bitte neu öffnen.");
-        const key = await T.schluesselAbleiten(alt.value, T.vonB64(tresor.huelle.salt), tresor.huelle.kdf.iter);
-        try { await T.entschluesseln(key, tresor.huelle); } catch (_) { throw new Error("Aktuelles Tresor-Passwort falsch."); }
+        const key = await T.schluesselAbleiten(alt.value, T.vonB64(huelleSalz(tresor.huelle)), huelleIter(tresor.huelle));
+        try { await tresorLesen(T, key, tresor.huelle); } catch (_) { throw new Error("Aktuelles Tresor-Passwort falsch."); }
         await tresorSchreiben(tresor.inhalt, { neuesPasswort: neu1.value, merken: tresor.gemerkt });
         admin.status = null;
         adminZeichnen();
-        adminMeldung("gut", "Tresor-Passwort geändert. Andere Geräte (Vertretung) müssen das neue Passwort einmal eingeben.");
+        adminMeldung("gut", istV2 ? "Tresor-Passwort geändert. Deine anderen Geräte fragen das neue Passwort einmal ab; die Vertretung ist nicht betroffen."
+          : "Tresor-Passwort geändert. Andere Geräte (Vertretung) müssen das neue Passwort einmal eingeben.");
       } catch (e) {
         bA.disabled = false; bA.textContent = "Passwort ändern";
         fehlerA.appendChild(el("div", "meldung schlecht", String(e.message || e)));
       }
     };
     ziel.appendChild(ka);
-    // Dieses Geraet
-    const kg = el("div", "karte");
-    kg.appendChild(el("h2", null, "Dieses Gerät"));
-    const cbG = kontrollKaestchen("Danach wird das Tresor-Passwort auf diesem Gerät wieder abgefragt.", false);
-    const bG = mittlererKnopf("Tresor auf diesem Gerät vergessen", true);
-    bG.disabled = true;
-    cbG.cb.onchange = () => { bG.disabled = !cbG.cb.checked; };
-    bG.onclick = async () => {
-      bG.disabled = true;
-      await tresorSperren(true);
-      admin.status = null;
-      adminZeichnen();
-      adminMeldung("info", "Der Tresor ist auf diesem Gerät gesperrt. Beim nächsten Öffnen wird das Tresor-Passwort abgefragt.");
-    };
-    kg.appendChild(cbG.label); kg.appendChild(bG);
-    ziel.appendChild(kg);
+    ziel.appendChild(tresorGeraetKarte());
   }
   if (z === "gesperrt" || (z === "fehler" && tresor.version !== null)) {
     const d = el("details", "block");
@@ -5066,7 +5363,7 @@ function adminTresor(ziel) {
       "(am besten eine Kopie ohne Passwortspalte: dann bleiben die Zugänge unverändert; die Lohndaten der Minijobber kommen mit den " +
       "Lohndaten-Spalten der Stammliste wieder hinein). Die gemerkten Dispo-Schreibweisen gehen verloren."));
     const cbU = kontrollKaestchen("Ich will den Tresor überschreiben", false);
-    const pw1 = passwortFeld("Neues Tresor-Passwort (mindestens 12 Zeichen)", "new-password");
+    const pw1 = passwortFeld("Neues Tresor-Passwort (mindestens 16 Zeichen)", "new-password");
     const pw2 = passwortFeld("Neues Passwort wiederholen", "new-password");
     const fehlerU = el("div");
     const bU = mittlererKnopf("Tresor mit neuem Passwort überschreiben", true);
@@ -5092,6 +5389,405 @@ function adminTresor(ziel) {
   }
 }
 
+// ---------- Tresor: Geraet vergessen (Haupt-Admin und Vertretung) ----------
+function tresorGeraetKarte() {
+  const kg = el("div", "karte");
+  kg.appendChild(el("h2", null, "Dieses Gerät"));
+  const cbG = kontrollKaestchen("Danach wird das Tresor-Passwort auf diesem Gerät wieder abgefragt.", false);
+  const bG = mittlererKnopf("Tresor auf diesem Gerät vergessen", true);
+  bG.disabled = true;
+  cbG.cb.onchange = () => { bG.disabled = !cbG.cb.checked; };
+  bG.onclick = async () => {
+    bG.disabled = true;
+    await tresorSperren(true);
+    admin.status = null;
+    adminZeichnen();
+    adminMeldung("info", "Der Tresor ist auf diesem Gerät gesperrt. Beim nächsten Öffnen wird das Tresor-Passwort abgefragt.");
+  };
+  kg.appendChild(cbG.label); kg.appendChild(bG);
+  return kg;
+}
+
+// ---------- Tresor: einmalige Umstellung auf das Format mit Vertretung (v1 -> v2) ----------
+// Nur Haupt-Admin, nur bei offenem v1-Tresor. Vorher wird die alte (verschluesselte) Huelle als Datei gesichert.
+function tresorUmstellenKarte() {
+  const k = el("div", "karte");
+  k.appendChild(el("h2", null, "Tresor für die Vertretung vorbereiten"));
+  k.appendChild(el("p", "hinweisbox",
+    "Einmaliger Schritt: Der Tresor bekommt ein Format, in dem die Vertretung einen eigenen Schlüssel erhalten kann. " +
+    "Dein Tresor-Passwort bleibt gleich. Vorher lädt die App eine Sicherung des bisherigen Tresors herunter (verschlüsselt, ohne lesbare Namen)."));
+  const fehler = el("div");
+  const b = mittlererKnopf("Sicherung laden und Tresor umstellen");
+  b.onclick = async () => {
+    fehler.textContent = "";
+    b.disabled = true; b.textContent = TEXTE.laedt;
+    try {
+      const T = await tresorModul();
+      await tresorAktualisieren();
+      if (tresor.zustand !== "offen" || !tresor.huelle || tresor.huelle.v !== 1) throw new Error("Der Tresor ist nicht offen oder schon umgestellt. Bitte neu laden.");
+      const zeile = await tresorZeileLesen(true);
+      if (!zeile || zeile.version !== tresor.version) throw new Error(TRESOR_KONFLIKT);
+      // Sicherung: unveraenderte Zeile (nur Chiffrat) als Datei
+      const blob = new Blob([JSON.stringify({ schluessel: TRESOR_SCHLUESSEL, version: zeile.version, inhalt_base64: zeile.inhalt_base64 })], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "tresor_sicherung_v1_" + new Date().toISOString().slice(0, 10) + ".json";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      const sitzung = await sb.auth.getSession();
+      const by = sitzung && sitzung.data && sitzung.data.session && sitzung.data.session.user ? String(sitzung.data.session.user.id) : "";
+      const r = await T.umstellenV1(tresor.key, tresor.huelle, { updated_at: new Date().toISOString(), by: by });
+      await tresorHuelleSchreiben(T, r.huelle, tresor.key, huelleSalz(r.huelle), T.inhaltPruefen(tresor.inhalt), { merken: tresor.gemerkt });
+      admin.status = null;
+      adminZeichnen();
+      adminMeldung("gut", "Tresor umgestellt. Unter Einstellungen › Vertretung kannst du jetzt eine Vertretung anlegen und freigeben.");
+    } catch (e) {
+      b.disabled = false; b.textContent = "Sicherung laden und Tresor umstellen";
+      fehler.appendChild(el("div", "meldung schlecht", String(e.message || e)));
+    }
+  };
+  k.appendChild(b); k.appendChild(fehler);
+  return k;
+}
+
+// ---------- Vertretung: eigenen Zugang einrichten / auf Freigabe warten ----------
+function tresorFormularEinrichten(karte) {
+  karte.appendChild(el("h2", null, "Deinen Tresor-Zugang einrichten"));
+  karte.appendChild(el("p", "hinweisbox",
+    "Die Namen der Mitarbeiter liegen verschlüsselt im Tresor. Lege dafür jetzt dein eigenes Tresor-Passwort fest " +
+    "(nicht dein Anmelde-Passwort, nur du kennst es, niemand fragt danach). Danach gibt Max deinen Zugang frei."));
+  const pw1 = passwortFeld("Dein Tresor-Passwort (mindestens 16 Zeichen, am besten ein Satz)", "new-password");
+  const pw2 = passwortFeld("Tresor-Passwort wiederholen", "new-password");
+  const merken = kontrollKaestchen("Auf diesem Gerät merken (bis zum Abmelden; nur auf dem eigenen Dienstgerät)", false);
+  const fehler = el("div");
+  const b = mittlererKnopf("Zugang einrichten");
+  [pw1, pw2, merken.label, b, fehler].forEach((x) => karte.appendChild(x));
+  b.onclick = async () => {
+    fehler.textContent = "";
+    try {
+      const T = await tresorModul();
+      const m = pw1.value !== pw2.value ? "Die beiden Eingaben sind verschieden." : T.passwortPruefen(pw1.value);
+      if (m) { fehler.appendChild(el("div", "meldung schlecht", m)); return; }
+      b.disabled = true; b.textContent = TEXTE.laedt;
+      await vertretungEinrichten(pw1.value, merken.cb.checked);
+      admin.status = null;
+      adminZeichnen();
+    } catch (e) {
+      b.disabled = false; b.textContent = "Zugang einrichten";
+      fehler.appendChild(el("div", "meldung schlecht", String(e.message || e)));
+    }
+  };
+}
+
+function tresorKarteWartet(karte) {
+  karte.appendChild(el("h2", null, "Tresor: wartet auf Freigabe"));
+  if (tresor.fehler) karte.appendChild(el("div", "meldung info", tresor.fehler));
+  karte.appendChild(el("p", "hinweisbox",
+    "Dein Zugang ist eingerichtet. Ruf Max an und lies ihm diesen Prüfcode vor. Er gibt dich frei, wenn der Code bei ihm gleich ist."));
+  const code = el("div", "pruefcode", "…");
+  code.style.cssText = "font:700 22px/1.4 Arial,sans-serif;letter-spacing:2px;text-align:center;margin:8px 0 12px;";
+  karte.appendChild(code);
+  // Prüfcode aus dem eigenen Schlüssel neu berechnen (nicht dem gespeicherten Text trauen)
+  if (tresor.briefkasten) {
+    tresorModul().then((T) => T.pruefcode(tresor.briefkasten.oeffentlich)).then((c) => { code.textContent = c; })
+      .catch(() => { code.textContent = "Prüfcode nicht berechenbar"; });
+  }
+  const b = mittlererKnopf("Erneut prüfen");
+  b.onclick = async () => { b.disabled = true; b.textContent = TEXTE.laedt; await tresorStarten(); admin.status = null; adminZeichnen(); };
+  karte.appendChild(b);
+  const d = el("details", "block");
+  d.style.marginTop = "12px";
+  d.appendChild(el("summary", null, "Tresor-Passwort vergessen?"));
+  d.appendChild(el("p", null, "Du legst deinen Zugang neu an. Danach muss Max dich noch einmal freigeben."));
+  const bN = mittlererKnopf("Zugang neu einrichten", true);
+  bN.onclick = async () => {
+    bN.disabled = true;
+    try { await vertretungZuruecksetzen(); admin.status = null; adminZeichnen(); }
+    catch (e) { bN.disabled = false; d.appendChild(el("div", "meldung schlecht", String(e.message || e))); }
+  };
+  d.appendChild(bN);
+  karte.appendChild(d);
+}
+
+/* ---------- Einstellungen > Vertretung (nur Haupt-Admin) ----------
+   Konto: Edge Function vertretung-verwalten (status / wechseln / sperren).
+   Tresor: Freigabe = Schluessel-Kopie fuer die Vertretung (tresor.js zugangHinzufuegen);
+   Sperren/Wechseln = Schluesselwechsel (zugangEntziehen), damit alte Kopien nichts mehr oeffnen. */
+async function vertretungStatusLaden() {
+  const res = await funktionRufen("vertretung-verwalten", { aktion: "status" });
+  // Die Function antwortet bei "status" mit ok: true (seit 2026-11-27); aeltere Stände ohne "ok" gelten
+  // als Erfolg, solange kein Fehler gemeldet ist.
+  if (!res || res.ok === false || res.fehler) throw new Error([].concat((res && res.fehler) || "Status nicht lesbar").join(" "));
+  return res;
+}
+
+// Nach Sperren/Wechseln: Schluessel der alten Vertretung im Tresor wertlos machen.
+async function vertretungSchluesselEntziehen() {
+  const T = await tresorModul();
+  await tresorAktualisieren();
+  if (!tresor.huelle || tresor.huelle.v !== 2) return "";
+  if (!tresor.huelle.zugaenge.some((z) => z.typ === "pk")) return "";
+  if (tresor.zustand !== "offen") throw new Error("Tresor nicht offen: Der Schlüssel der alten Vertretung wurde NICHT gewechselt. Bitte Tresor öffnen und unter Einstellungen › Vertretung „Schlüssel jetzt wechseln“ tippen.");
+  const sitzung = await sb.auth.getSession();
+  const by = sitzung && sitzung.data && sitzung.data.session && sitzung.data.session.user ? String(sitzung.data.session.user.id) : "";
+  const neu = await T.zugangEntziehen(tresor.key, tresor.huelle, { updated_at: new Date().toISOString(), by: by });
+  await tresorHuelleSchreiben(T, neu, tresor.key, huelleSalz(neu), T.inhaltPruefen(tresor.inhalt), { merken: tresor.gemerkt });
+  return " Der Tresor-Schlüssel wurde gewechselt.";
+}
+
+// Schluesselwechsel (Rotation): nur Max und die AKTIVE, schon freigegebene Vertretung behalten
+// eine Kopie; Kopien frueherer Vertretungen werden wertlos. Genutzt von „Schlüssel jetzt wechseln“
+// und bei der Antwort 409 grund "kopie_im_tresor" auf „wechseln“ (Reaktivieren).
+async function vertretungFremdeSchluesselWechseln(v) {
+  const T = await tresorModul();
+  await tresorAktualisieren();
+  if (tresor.zustand !== "offen") throw new Error("Der Tresor ist nicht offen.");
+  if (!tresor.huelle || tresor.huelle.v !== 2) throw new Error("Der Tresor hat kein Format für Vertretungen (v2).");
+  const behalten = [];
+  if (v) {
+    const brief = await briefkastenLesen(v.user_id);
+    if (brief && await freigabePasst(T, tresor.huelle, brief)) behalten.push({ an: v.user_id, oeffentlich: brief.oeffentlich });
+  }
+  const sitzung = await sb.auth.getSession();
+  const by = sitzung && sitzung.data && sitzung.data.session && sitzung.data.session.user ? String(sitzung.data.session.user.id) : "";
+  const adm = huelleAdminZugang(tresor.huelle);
+  const neu = await T.rotieren(tresor.key, tresor.huelle, tresor.key, adm.salt, adm.kdf.iter, behalten, { updated_at: new Date().toISOString(), by: by });
+  await tresorHuelleSchreiben(T, neu, tresor.key, huelleSalz(neu), T.inhaltPruefen(tresor.inhalt), { merken: tresor.gemerkt });
+}
+
+function adminVertretung(ziel) {
+  if (istVertretung()) { ziel.appendChild(el("div", "meldung info", "Die Vertretung verwaltet nur Max.")); return; }
+  const box = el("div");
+  ziel.appendChild(box);
+  box.appendChild(el("p", "hinweisbox", TEXTE.laedt));
+  vertretungStatusLaden().then((st) => vertretungZeichnen(box, st))
+    .catch((e) => { box.textContent = ""; box.appendChild(el("div", "meldung schlecht", "Vertretung: " + String(e.message || e))); });
+}
+
+async function vertretungZeichnen(box, st) {
+  box.textContent = "";
+  const v = st.vertretung;
+  const tresorV2 = !!tresor.huelle && tresor.huelle.v === 2;
+  const offen = tresor.zustand === "offen";
+  const k = el("div", "karte");
+  k.appendChild(el("h2", null, "Vertretung"));
+  box.appendChild(k);
+  if (!v) {
+    k.appendChild(el("p", "hinweisbox", "Zurzeit gibt es keine Vertretung. Es gibt immer höchstens eine."));
+  } else {
+    k.appendChild(el("div", null, "Aktuell: " + v.email));
+    if (v.angelegt_am) k.appendChild(el("div", null, "Angelegt " + zeitpunktText(v.angelegt_am)));
+    let frei = false;
+    if (v.briefkasten && tresorV2) {
+      try { const T = await tresorModul(); frei = await freigabePasst(T, tresor.huelle, await briefkastenLesen(v.user_id)); }
+      catch (_) { frei = false; }
+    }
+    // Reihenfolge: Passwortwechsel offen → Briefkasten fehlt → wartet auf Freigabe → freigegeben
+    k.appendChild(el("div", null, v.pw_wechsel_offen === true
+      ? "Passwortwechsel offen – die Vertretung muss sich einmal anmelden und ein eigenes Passwort festlegen."
+      : !v.briefkasten ? "Tresor: Sie hat ihren Zugang noch nicht eingerichtet (erste Anmeldung fehlt)."
+      : frei ? "✓ Tresor: freigegeben" : "Tresor: wartet auf deine Freigabe"));
+    if (v.pw_wechsel_offen !== true && v.briefkasten && !frei) box.appendChild(vertretungFreigabeKarte(v, tresorV2, offen));
+  }
+  // Schlüssel früherer Vertretungen noch im Tresor (z. B. Rotation nach dem Sperren gescheitert)
+  if (tresorV2 && fremdeKopien(tresor.huelle, v ? v.user_id : null).length) {
+    const kr = el("div", "karte");
+    kr.appendChild(el("h2", null, "Tresor-Schlüssel wechseln"));
+    kr.appendChild(el("div", "meldung schlecht", "Im Tresor liegt noch der Schlüssel einer früheren Vertretung. Bitte jetzt wechseln." +
+      (offen ? "" : " Dafür zuerst den Tresor öffnen.")));
+    const fR = el("div");
+    const bR = mittlererKnopf("Schlüssel jetzt wechseln");
+    bR.disabled = !offen;
+    bR.onclick = async () => {
+      bR.disabled = true; bR.textContent = TEXTE.laedt;
+      try {
+        await vertretungFremdeSchluesselWechseln(v);
+        adminAnsicht("vertretung");
+        adminMeldung("gut", "✓ Tresor-Schlüssel gewechselt.");
+      } catch (e) {
+        bR.disabled = false; bR.textContent = "Schlüssel jetzt wechseln";
+        fR.appendChild(el("div", "meldung schlecht", String(e.message || e)));
+      }
+    };
+    kr.appendChild(bR); kr.appendChild(fR);
+    box.appendChild(kr);
+  }
+  // Wechseln / anlegen
+  const kw = el("div", "karte");
+  kw.appendChild(el("h2", null, v ? "Vertretung wechseln" : "Vertretung anlegen"));
+  kw.appendChild(el("p", "hinweisbox", (v ? "Die bisherige Vertretung wird sofort gesperrt, ihr Tresor-Schlüssel wird ungültig. " : "") +
+    "Die neue Person meldet sich mit ihrer E-Mail-Adresse und dem Startpasswort an, das hier einmal angezeigt wird."));
+  if (tresorV2 && !offen) kw.appendChild(el("div", "meldung info", "Bitte zuerst den Tresor öffnen."));
+  const mail = el("input");
+  mail.type = "email"; mail.autocomplete = "off"; mail.placeholder = "E-Mail-Adresse der Vertretung";
+  mail.style.cssText = "width:100%;margin:6px 0;";
+  const cb = kontrollKaestchen(v ? "Ich will die bisherige Vertretung sperren und eine neue anlegen" : "Ich will diese Person als Vertretung anlegen", false);
+  const fehler = el("div");
+  const b = mittlererKnopf(v ? "Vertretung wechseln" : "Vertretung anlegen");
+  b.disabled = tresorV2 && !offen;
+  [mail, cb.label, b, fehler].forEach((x) => kw.appendChild(x));
+  b.onclick = async () => {
+    fehler.textContent = "";
+    if (!cb.cb.checked) { fehler.appendChild(el("div", "meldung schlecht", "Bitte zuerst das Kästchen anhaken.")); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail.value.trim())) { fehler.appendChild(el("div", "meldung schlecht", "Bitte eine gültige E-Mail-Adresse eingeben.")); return; }
+    b.disabled = true; b.textContent = TEXTE.laedt;
+    const res = await funktionRufen("vertretung-verwalten", { aktion: "wechseln", email: mail.value.trim() });
+    let zusatz = "";
+    if (res.ok || res.alte_gesperrt) {
+      try { zusatz = await vertretungSchluesselEntziehen(); }
+      catch (e) { zusatz = " ACHTUNG: " + String(e.message || e); }
+    }
+    if (!res.ok && res.grund === "kopie_im_tresor") {
+      // Frühere Vertretung soll reaktiviert werden, hat aber noch eine Schlüssel-Kopie im Tresor.
+      // Erst Schlüssel wechseln (alte Kopie wird wertlos), dann „wechseln“ erneut senden.
+      b.disabled = false; b.textContent = v ? "Vertretung wechseln" : "Vertretung anlegen";
+      const kk = el("div", "meldung schlecht",
+        "Diese Person war früher schon Vertretung und hat noch einen alten Schlüssel im Tresor. " +
+        "Aus Sicherheitsgründen muss zuerst der Tresor-Schlüssel gewechselt werden. Danach kannst du sie erneut als Vertretung anlegen. Es wurde nichts geändert.");
+      const bK = mittlererKnopf("Schlüssel jetzt wechseln");
+      const fK = el("div");
+      bK.disabled = tresor.zustand !== "offen";
+      if (bK.disabled) fK.appendChild(el("div", "meldung info", "Dafür zuerst den Tresor öffnen (Startseite)."));
+      bK.onclick = async () => {
+        fK.textContent = "";
+        bK.disabled = true; bK.textContent = TEXTE.laedt;
+        try {
+          await vertretungFremdeSchluesselWechseln(v);
+        } catch (e) {
+          bK.disabled = false; bK.textContent = "Schlüssel jetzt wechseln";
+          fK.appendChild(el("div", "meldung schlecht", String(e.message || e)));
+          return;
+        }
+        bK.remove();
+        fK.appendChild(el("div", "meldung gut", "✓ Tresor-Schlüssel gewechselt. Jetzt kannst du " + mail.value.trim() + " erneut als Vertretung anlegen."));
+        const bNochmal = mittlererKnopf(v ? "Vertretung jetzt wechseln" : "Vertretung jetzt anlegen");
+        bNochmal.onclick = () => { bNochmal.disabled = true; b.onclick(); };
+        fK.appendChild(bNochmal);
+      };
+      [kk, bK, fK].forEach((x) => fehler.appendChild(x));
+      return;
+    }
+    if (!res.ok) {
+      b.disabled = false; b.textContent = v ? "Vertretung wechseln" : "Vertretung anlegen";
+      fehler.appendChild(el("div", "meldung schlecht", [].concat(res.fehler || "Fehler").join(" ") +
+        (res.probleme && [].concat(res.probleme).length ? " Hinweis: " + [].concat(res.probleme).join(" ") : "") + zusatz));
+      return;
+    }
+    box.textContent = "";
+    const kn = el("div", "karte");
+    kn.appendChild(el("h2", null, res.reaktiviert === true ? "Vertretung reaktiviert" : "Vertretung angelegt"));
+    kn.appendChild(el("div", "meldung gut", "✓ " + (res.reaktiviert === true
+      ? "Frühere Vertretung reaktiviert. " + res.email + " ist wieder Vertretung."
+      : res.email + " ist jetzt Vertretung.") + zusatz));
+    kn.appendChild(el("p", "hinweisbox", "Startpasswort (wird nur jetzt angezeigt). Gib es ihr persönlich oder am Telefon, nicht zusammen mit der E-Mail-Adresse in einer Nachricht."));
+    const pw = el("div", null, res.startpasswort || "");
+    pw.style.cssText = "font:700 18px/1.4 monospace;margin:8px 0;";
+    kn.appendChild(pw);
+    const kopieren = mittlererKnopf("Startpasswort kopieren", true);
+    kopieren.onclick = async () => {
+      try { await navigator.clipboard.writeText(res.startpasswort || ""); kopieren.textContent = "✓ kopiert"; }
+      catch (_) { kopieren.textContent = "Kopieren nicht möglich – bitte abschreiben"; }
+    };
+    kn.appendChild(kopieren);
+    kn.appendChild(el("p", "hinweisbox", "Nächster Schritt: Sie meldet sich an, legt ein eigenes Anmelde-Passwort fest (mindestens 12 Zeichen), dann ihr eigenes Tresor-Passwort, und ruft dich mit ihrem Prüfcode an. Dann hier freigeben."));
+    const weiter = mittlererKnopf("Fertig");
+    weiter.onclick = () => adminAnsicht("vertretung");
+    kn.appendChild(weiter);
+    box.appendChild(kn);
+  };
+  box.appendChild(kw);
+  // Sperren
+  if (v) {
+    const ks = el("div", "karte");
+    ks.appendChild(el("h2", null, "Vertretung sperren"));
+    ks.appendChild(el("p", "hinweisbox", "Sperrt das Konto sofort, beendet laufende Anmeldungen und macht ihren Tresor-Schlüssel ungültig."));
+    const cbS = kontrollKaestchen("Ich will " + v.email + " sperren", false);
+    const fS = el("div");
+    const bS = mittlererKnopf("Vertretung sperren", true);
+    bS.disabled = tresorV2 && !offen;
+    [cbS.label, bS, fS].forEach((x) => ks.appendChild(x));
+    bS.onclick = async () => {
+      fS.textContent = "";
+      if (!cbS.cb.checked) { fS.appendChild(el("div", "meldung schlecht", "Bitte zuerst das Kästchen anhaken.")); return; }
+      bS.disabled = true; bS.textContent = TEXTE.laedt;
+      const res = await funktionRufen("vertretung-verwalten", { aktion: "sperren" });
+      let zusatz = "";
+      if (res.ok || res.gesperrt) {
+        try { zusatz = await vertretungSchluesselEntziehen(); } catch (e) { zusatz = " ACHTUNG: " + String(e.message || e); }
+      }
+      const probleme = res.probleme && [].concat(res.probleme).length ? " Hinweis: " + [].concat(res.probleme).join(" ") : "";
+      adminAnsicht("vertretung");
+      adminMeldung(res.ok ? "gut" : "schlecht", res.ok
+        ? "✓ Vertretung gesperrt." + probleme + zusatz
+        : "Sperren fehlgeschlagen: " + [].concat(res.fehler || "Fehler").join(" ") + probleme + zusatz);
+    };
+    box.appendChild(ks);
+  }
+  if (st.frueher && st.frueher.length) {
+    const d = el("details", "block");
+    d.appendChild(el("summary", null, "Frühere Vertretungen (" + st.frueher.length + ")"));
+    st.frueher.forEach((f) => d.appendChild(el("div", null, f.email + (f.gesperrt_am ? " · gesperrt " + zeitpunktText(f.gesperrt_am) : ""))));
+    box.appendChild(d);
+  }
+}
+
+function vertretungFreigabeKarte(v, tresorV2, offen) {
+  const k = el("div", "karte");
+  k.appendChild(el("h2", null, "Freigeben"));
+  if (!tresorV2) {
+    k.appendChild(el("p", "hinweisbox", "Dafür muss der Tresor einmal umgestellt werden (Einstellungen › Tresor)."));
+    k.appendChild(kleinerKnopf("→ Einstellungen › Tresor", () => adminAnsicht("tresor")));
+    return k;
+  }
+  if (!offen) { k.appendChild(el("p", "hinweisbox", "Bitte zuerst den Tresor öffnen (Startseite).")); return k; }
+  k.appendChild(el("p", "hinweisbox", "Lass dir von " + v.email + " am Telefon ihren Prüfcode vorlesen. Gib nur frei, wenn er genau so lautet:"));
+  const code = el("div", null, "…");
+  code.style.cssText = "font:700 22px/1.4 Arial,sans-serif;letter-spacing:2px;text-align:center;margin:8px 0 12px;";
+  k.appendChild(code);
+  const cb = kontrollKaestchen("Der Code am Telefon ist genau gleich", false);
+  const fehler = el("div");
+  const b = mittlererKnopf("Tresor für die Vertretung freigeben");
+  b.disabled = true;
+  [cb.label, b, fehler].forEach((x) => k.appendChild(x));
+  let brief = null;
+  (async () => {
+    try {
+      const T = await tresorModul();
+      brief = await briefkastenLesen(v.user_id);
+      if (!brief) throw new Error("Ihr Zugang ist nicht mehr da. Bitte Seite neu laden.");
+      // Prüfcode selbst aus dem öffentlichen Schlüssel berechnen, nicht der Spalte pruefcode trauen
+      code.textContent = await T.pruefcode(brief.oeffentlich);
+      cb.cb.onchange = () => { b.disabled = !cb.cb.checked; };
+    } catch (e) { fehler.appendChild(el("div", "meldung schlecht", String(e.message || e))); }
+  })();
+  b.onclick = async () => {
+    fehler.textContent = "";
+    b.disabled = true; b.textContent = TEXTE.laedt;
+    try {
+      const T = await tresorModul();
+      await tresorAktualisieren();
+      if (tresor.zustand !== "offen" || !tresor.huelle || tresor.huelle.v !== 2) throw new Error("Der Tresor ist nicht offen. Bitte neu öffnen.");
+      const frisch = await briefkastenLesen(v.user_id);
+      if (!frisch || JSON.stringify(frisch.oeffentlich) !== JSON.stringify(brief.oeffentlich)) {
+        throw new Error("Der Zugang der Vertretung hat sich inzwischen geändert. Bitte Seite neu laden und den Prüfcode erneut vergleichen.");
+      }
+      const sitzung = await sb.auth.getSession();
+      const by = sitzung && sitzung.data && sitzung.data.session && sitzung.data.session.user ? String(sitzung.data.session.user.id) : "";
+      const meta = { updated_at: new Date().toISOString(), by: by };
+      let basis = tresor.huelle;
+      if (fremdeKopien(basis, v.user_id).length) basis = await T.zugangEntziehen(tresor.key, basis, meta);
+      const neu = await T.zugangHinzufuegen(tresor.key, basis, v.user_id, brief.oeffentlich, meta);
+      await tresorHuelleSchreiben(T, neu, tresor.key, huelleSalz(neu), T.inhaltPruefen(tresor.inhalt), { merken: tresor.gemerkt });
+      adminAnsicht("vertretung");
+      adminMeldung("gut", "✓ Freigegeben. " + v.email + " kann den Tresor jetzt mit ihrem eigenen Passwort öffnen (dort „Erneut prüfen“ tippen).");
+    } catch (e) {
+      b.disabled = false; b.textContent = "Tresor für die Vertretung freigeben";
+      fehler.appendChild(el("div", "meldung schlecht", String(e.message || e)));
+    }
+  };
+  return k;
+}
+
 async function adminStarten() {
   $("btn-abmelden-admin").textContent = TEXTE.abmelden;
   $("btn-abmelden-admin").onclick     = abmelden;
@@ -5100,6 +5796,19 @@ async function adminStarten() {
     const s = await sb.auth.getSession();
     admin.userId = s && s.data && s.data.session && s.data.session.user ? String(s.data.session.user.id) : null;
   } catch (_) { admin.userId = null; }
+  // Rolle (Migration 0018): "admin" = Max, "disponent" = Vertretung. Ohne Spalte (aeltere Datenbank) gilt "admin".
+  // Fail-closed: Ist die Rolle nicht lesbar, startet der Admin-Bereich nicht (sonst hielte sich die Vertretung fuer Max).
+  admin.rolle = null;
+  try {
+    const r = admin.userId ? await sb.from("admins").select("rolle, aktiv").eq("user_id", admin.userId) : null;
+    const z = r && !r.error ? (r.data || []).find((x) => x && x.aktiv !== false) : null;
+    if (z && (z.rolle === "admin" || z.rolle === "disponent")) admin.rolle = z.rolle;
+  } catch (_) { admin.rolle = null; }
+  if (!admin.rolle) {
+    $("admin-inhalt").textContent = "";
+    $("admin-inhalt").appendChild(el("div", "meldung schlecht", "Deine Rolle konnte nicht gelesen werden. Bitte die Seite neu laden. Hilft das nicht: abmelden und neu anmelden."));
+    return;
+  }
   await wochenLaden();
   wochenZeileAufbauen();
   await pushStatusLaden();  // wer hat Push an (fuer Wer fehlt, Mitarbeiter, Systemstatus)
@@ -5182,7 +5891,7 @@ function adminTresorPill() {
   p.className = "adm-pill" + (z === "offen" ? "" : (z === "fehler" ? " fehler" : " aus"));
   p.appendChild(admIkon(z === "offen" ? "schlossOffen" : "schlossZu", 14, 2.2, "lock"));
   p.appendChild(document.createTextNode(
-    z === "offen" ? "Tresor offen" : z === "gesperrt" ? "Tresor gesperrt" : z === "leer" ? "Kein Tresor" : z === "fehler" ? "Tresor: Fehler" : "Tresor lädt"));
+    z === "offen" ? "Tresor offen" : z === "gesperrt" ? "Tresor gesperrt" : z === "leer" ? "Kein Tresor" : z === "fehler" ? "Tresor: Fehler" : tresorKurz()));
 }
 
 function adminZeichnen() {
@@ -7841,6 +8550,13 @@ async function planungVeroeffentlichen(kw, liste, nachher) {
   if (data && data.eingefuegt !== undefined) {
     nachher.appendChild(el("p", null, "Server: " + data.eingefuegt + " von " + data.erwartet + " Schichten gespeichert."));
   }
+  // Push "Plan ist da" (Migration 0020): nur nach bestandener Gegenprobe, nicht blockierend.
+  // Der Server sendet je Woche hoechstens einmal.
+  if (stimmt && PUSH_VAPID_OEFFENTLICH) {
+    const pushZeile = el("p", null, "Push: wird gesendet …");
+    nachher.appendChild(pushZeile);
+    planPushText(kw).then((t) => { pushZeile.textContent = t; });
+  }
   if (!stimmt) adminMeldung("schlecht", TEXTE.plan_fertig_fehler);
   admin.status = null;
   return { ok: true, stimmt: stimmt, gleich: gleich, soll: soll.size, ist: ist.size };
@@ -8487,6 +9203,9 @@ async function autoExportieren(knopf, art) {
     return;
   }
   knopf.disabled = true;
+  const mailKw = admin.kw;
+  const mailAn = fedex ? fedexMailEmpfaengerLaden() : null;   // beim Klick frisch laden
+  let mailDatei = "";
   try {
     await autoBibliothekenLaden();
     const erg = auto.erg;
@@ -8501,7 +9220,8 @@ async function autoExportieren(knopf, art) {
     if (fedex) {
       const k = isoKw(alsDatum(admin.kw));
       r = await DispoExport.fedexDatei(JSZip, auto.vorlage.bytes, { tage, eintraege }, { kw: k.kw });
-      datenSpeichern(r.bytes, "ZiG_Planung_FedEx_KW" + k.kw + "_" + k.jahr + ".xlsx",
+      mailDatei = "ZiG_Planung_FedEx_KW" + k.kw + "_" + k.jahr + ".xlsx";
+      datenSpeichern(r.bytes, mailDatei,
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     } else {
       r = await DispoExport.fuelleVorlage(JSZip, auto.vorlage.bytes, { tage, eintraege });
@@ -8530,6 +9250,7 @@ async function autoExportieren(knopf, art) {
         " Plätze (" + r.nichtUntergebracht.slice(0, 5).join(", ") + ") – bitte von Hand ergänzen.";
     }
     adminMeldung(r.nichtUntergebracht.length ? "info" : "gut", text);
+    if (fedex && mailDatei) await fedexMailEntwurf(mailKw, mailDatei, mailAn, r.nichtUntergebracht.length ? "info" : "gut", text);
   } catch (e) {
     adminMeldung("schlecht", String(e.message || e));
   }
@@ -9134,10 +9855,10 @@ async function pushKarteZeichnen() {
 }
 
 // Tippen auf eine Nachricht: passende Ansicht oeffnen
-function pushZielOeffnen(ziel) {
+function pushZielOeffnen(ziel, kw) {
   if ($("screen-ma").classList.contains("verborgen")) return;
   if (ziel === "verf") { maAnsicht("verf"); return; }
-  if (ziel === "planung") { $("btn-start-planung").click(); return; }
+  if (ziel === "planung") { pushPlanOeffnen(kw); return; }
   maAnsicht("start");
   if (ziel === "boerse") {
     Promise.resolve(boerseMaLaden()).then(() => {
@@ -9147,18 +9868,39 @@ function pushZielOeffnen(ziel) {
   }
 }
 
-// Nach der Anmeldung: ?ziel=... aus der Adresse (Nachricht bei geschlossener App) auswerten
+// Nachricht "Plan ist da": die veroeffentlichte Woche zeigen, nicht die laufende.
+// kw = Montag aus dem tag "plan-JJJJ-MM-TT" (vom Service Worker); fehlt er: naechste Woche,
+// wenn fuer sie schon eine Planung veroeffentlicht ist. Daten immer frisch laden.
+async function pushPlanOeffnen(kw) {
+  $("btn-start-planung").click();
+  ma.planung = null;
+  planungZeichnen();
+  try { await planungDatenLaden(); } catch (_) { /* Anzeige zeigt den Fehler */ }
+  const p = ma.planung;
+  if (!p || p.fehler || !p.kws) return;
+  let i = typeof kw === "string" ? p.kws.indexOf(kw) : -1;
+  if (i < 0 && p.wochen[p.kws[1]] && p.wochen[p.kws[1]].stand) i = 1;
+  if (i < 0) return;
+  ma.woche = i;
+  ma.tag = null;
+  if (ma.ansicht === "planung") planungZeichnen();
+}
+
+// Nach der Anmeldung: ?ziel=... (und bei Ziel planung ?kw=...) aus der Adresse (Nachricht bei geschlossener App) auswerten
 function pushZielAusAdresse() {
-  let ziel = null;
+  let ziel = null, kw = null;
   try {
     const u = new URL(location.href);
     ziel = u.searchParams.get("ziel");
-    if (ziel !== null) {
+    kw = u.searchParams.get("kw");
+    if (ziel !== null || kw !== null) {
       u.searchParams.delete("ziel");
+      u.searchParams.delete("kw");
       history.replaceState(null, "", u.pathname + u.search + u.hash);
     }
   } catch (e) { ziel = null; }
-  if (ziel && PUSH_ZIELE.indexOf(ziel) >= 0) pushZielOeffnen(ziel);
+  if (kw !== null && !/^\d{4}-\d{2}-\d{2}$/.test(kw)) kw = null;
+  if (ziel && PUSH_ZIELE.indexOf(ziel) >= 0) pushZielOeffnen(ziel, kw);
 }
 
 function pushVorbereiten() {
@@ -9166,7 +9908,9 @@ function pushVorbereiten() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.addEventListener("message", (e) => {
       const d = e.data || {};
-      if (d.art === "ziel" && PUSH_ZIELE.indexOf(d.ziel) >= 0) pushZielOeffnen(d.ziel);
+      if (d.art === "ziel" && PUSH_ZIELE.indexOf(d.ziel) >= 0) {
+        pushZielOeffnen(d.ziel, typeof d.kw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.kw) ? d.kw : null);
+      }
     });
   }
 }
@@ -9194,6 +9938,89 @@ async function boersePushText(angebotId) {
   } catch (e) {
     return " (Push nicht gesendet)";
   }
+}
+
+// Nach dem Veroeffentlichen: Push "Plan ist da" an alle mit Push (je Woche einmal, entscheidet der Server)
+async function planPushText(kw) {
+  try {
+    const r = await funktionRufen("push-senden", { aktion: "plan", kw: kw });
+    if (r && r.schon) return "Push schon beim ersten Veröffentlichen gesendet.";
+    if (r && typeof r.gesendet === "number" && r.ok !== false) {
+      return "Push an " + r.gesendet + (r.gesendet === 1 ? " Gerät" : " Geräte") + " gesendet" +
+        (typeof r.fehler === "number" && r.fehler ? " (" + r.fehler + " nicht zustellbar)" : "") + ".";
+    }
+    return "Push nicht gesendet: " + [].concat((r && r.fehler) || "unbekannter Fehler").join(" ");
+  } catch (e) {
+    return "Push nicht gesendet: " + String((e && e.message) || e);
+  }
+}
+
+// Einstellungen > FedEx-Mail (Migration 0020): Empfaenger des Mail-Entwurfs. Haupt-Admin und Vertretung.
+function fedexMailFehlerText(e) {
+  const m = String((e && e.message) || e);
+  return /admin_einstellung|schema cache|does not exist|Could not find/i.test(m)
+    ? "Die Datenbank kennt die FedEx-Mail noch nicht: bitte supabase/migrations/0020_plan_push_und_admin_einstellungen.sql im SQL Editor ausführen. (" + m + ")"
+    : m;
+}
+function adminFedexMail(ziel) {
+  const karte = el("div", "karte");
+  ziel.appendChild(karte);
+  karte.appendChild(el("h2", null, "FedEx-Mail"));
+  karte.appendChild(el("p", "hinweisbox", "Nach dem Herunterladen der FedEx-Datei öffnet die App einen Mail-Entwurf an diese Empfänger. " +
+    "Die Datei ziehst du selbst in die Mail und sendest selbst. Leer = Entwurf ohne Empfänger. Höchstens 10 Adressen."));
+  const meldung = el("div");
+  karte.appendChild(meldung);
+  const zeigeMeldung = (art, text) => { meldung.textContent = ""; if (text) meldung.appendChild(el("div", "meldung " + art, text)); };
+
+  karte.appendChild(el("div", "etikett", "Empfänger (mit ; getrennt)"));
+  const eingabe = document.createElement("input");
+  eingabe.type = "text";
+  eingabe.inputMode = "email";
+  eingabe.autocomplete = "off";
+  eingabe.spellcheck = false;
+  eingabe.placeholder = "name@example.com; zweite@example.com";
+  eingabe.maxLength = 1000;
+  eingabe.disabled = true;
+  karte.appendChild(eingabe);
+  const gespeichert = el("p", "nf-info", "Gespeichert: " + TEXTE.laedt);
+  karte.appendChild(gespeichert);
+  const zeile = el("div", "ma-knoepfe");
+  const speichern = el("button", "knopf-klein", "Speichern");
+  speichern.type = "button";
+  speichern.disabled = true;
+  zeile.appendChild(speichern);
+  karte.appendChild(zeile);
+
+  const zeigeWert = (wert) => {
+    gespeichert.textContent = "Gespeichert: " + (wert ? wert : "keine Empfänger (Entwurf ohne Empfänger)");
+  };
+  Promise.resolve()
+    .then(() => sb.from("admin_einstellungen").select("schluessel, wert").eq("schluessel", "fedex_mail_an").maybeSingle())
+    .then((r) => {
+      if (r && r.error) { gespeichert.textContent = ""; zeigeMeldung("schlecht", fedexMailFehlerText(r.error)); return; }
+      const wert = r && r.data && typeof r.data.wert === "string" ? r.data.wert : "";
+      eingabe.value = wert;
+      eingabe.disabled = false;
+      speichern.disabled = false;
+      zeigeWert(wert);
+    })
+    .catch((e) => { gespeichert.textContent = ""; zeigeMeldung("schlecht", fedexMailFehlerText(e)); });
+
+  speichern.onclick = async () => {
+    speichern.disabled = true;
+    let r;
+    try {
+      r = await sb.rpc("admin_einstellung_setzen", { p_schluessel: "fedex_mail_an", p_wert: eingabe.value.trim() });
+    } catch (e) {
+      r = { error: e };
+    }
+    speichern.disabled = false;
+    if (r.error) { zeigeMeldung("schlecht", "Nicht gespeichert: " + fedexMailFehlerText(r.error)); return; }
+    const wert = r.data && typeof r.data.wert === "string" ? r.data.wert : eingabe.value.trim();
+    eingabe.value = wert;
+    zeigeWert(wert);
+    zeigeMeldung("gut", wert ? "Gespeichert: " + fedexMailAdressen(wert).length + " Empfänger." : "Gespeichert: keine Empfänger.");
+  };
 }
 
 // Einstellungen > Benachrichtigungen (Push)

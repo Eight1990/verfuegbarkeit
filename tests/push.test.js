@@ -58,7 +58,12 @@ async function entschluesseln(geraet, koerper) {
 
 // ---------- nachgebauter Server ----------
 function neuerServer(daten) {
-  const s = Object.assign({ rpc: [], admins: [{ user_id: "admin-1" }] }, daten);
+  const s = Object.assign({ rpc: [], admins: [
+    { user_id: "admin-1", aktiv: true, rolle: "admin" },
+    { user_id: "u-dispo", aktiv: true, rolle: "disponent" },
+    { user_id: "u-dispo-alt", aktiv: false, rolle: "disponent" },
+    { user_id: "u-dispo-neu", aktiv: true, rolle: "disponent", muss_pw_aendern: true }
+  ] }, daten);
   const client = {
     from(name) {
       const f = [];
@@ -74,6 +79,9 @@ function neuerServer(daten) {
     auth: { getUser(t) {
       if (t === "admin-token") return Promise.resolve({ data: { user: { id: "admin-1" } }, error: null });
       if (t === "ma-token") return Promise.resolve({ data: { user: { id: "u-ma" } }, error: null });
+      if (t === "dispo-token") return Promise.resolve({ data: { user: { id: "u-dispo" } }, error: null });
+      if (t === "dispo-alt-token") return Promise.resolve({ data: { user: { id: "u-dispo-alt" } }, error: null });
+      if (t === "dispo-neu-token") return Promise.resolve({ data: { user: { id: "u-dispo-neu" } }, error: null });
       return Promise.resolve({ data: { user: null }, error: { message: "invalid" } });
     } }
   };
@@ -88,7 +96,14 @@ async function vapidErzeugen() {
   return { pub: b64u(pub), priv: jwk.d, publicKey: paar.publicKey };
 }
 
-function laden(server, env, pushDienst) {
+// Date mit fester "Jetzt"-Zeit (fuer Texte, die vom heutigen Tag abhaengen)
+function festesDatum(ms) {
+  return class extends Date {
+    constructor(...a) { if (a.length) super(...a); else super(ms); }
+    static now() { return ms; }
+  };
+}
+function laden(server, env, pushDienst, jetztMs) {
   let handler = null;
   const gesendet = [];
   const kontext = {
@@ -99,7 +114,7 @@ function laden(server, env, pushDienst) {
       const st = pushDienst ? pushDienst(url) : 201;
       return new Response(null, { status: st });
     },
-    Response, Request, URL, TextEncoder, TextDecoder, Intl, Date, Math, Number, String, JSON, Promise,
+    Response, Request, URL, TextEncoder, TextDecoder, Intl, Date: jetztMs ? festesDatum(jetztMs) : Date, Math, Number, String, JSON, Promise,
     atob, btoa, Uint8Array, crypto: globalThis.crypto, console: { error() {}, log() {} }
   };
   vm.runInNewContext(code, kontext, { filename: QUELLE });
@@ -269,6 +284,17 @@ const CRON = { "x-cron-geheimnis": "x".repeat(40) };
     pruefe("Test-Push ohne Anmeldung: 401", a.status === 401);
     a = await rufe(handler, { aktion: "boerse", angebot_id: 1 }, { Authorization: "Bearer ma-token" });
     pruefe("Boerse-Push als Mitarbeiter: 403", a.status === 403);
+    a = await rufe(handler, { aktion: "test" }, { Authorization: "Bearer dispo-alt-token" });
+    pruefe("Test-Push als gesperrte Vertretung: 403", a.status === 403);
+    {
+      const srvNeu = neuerServer({});
+      const lNeu = laden(srvNeu, envMit());
+      const b = await rufe(lNeu.handler, { aktion: "test" }, { Authorization: "Bearer dispo-neu-token" });
+      pruefe("Test-Push als Vertretung mit offenem Passwortwechsel: 403, nichts abgefragt",
+        b.status === 403 && srvNeu.s.rpc.length === 0 && lNeu.gesendet.length === 0, b);
+    }
+    a = await rufe(handler, { aktion: "test" }, { Authorization: "Bearer dispo-token" });
+    pruefe("Test-Push als aktive Vertretung: Zugang erlaubt (kein Geraet: 404)", a.status === 404);
     a = await rufe(handler, { aktion: "erinnerung" });
     pruefe("Erinnerung ohne Geheimwert: 401", a.status === 401);
     a = await rufe(handler, { aktion: "erinnerung" }, { "x-cron-geheimnis": "y".repeat(40) });
@@ -365,6 +391,173 @@ const CRON = { "x-cron-geheimnis": "x".repeat(40) };
     pruefe("Ohne VAPID-Secret: Fehler 500, kein Versand", c.status === 500 && ohneVapid.gesendet.length === 0, c);
   }
 
+  // ---------- 5b. Plan ist da (Migration 0020) ----------
+  {
+    const g1 = await neuesGeraet("https://fcm.googleapis.com/fcm/send/plan-1", "de", 41);
+    const g2 = await neuesGeraet("https://web.push.apple.com/plan-2", "pl", 42);
+    const z = (x) => ({ abo_id: x.abo_id, endpoint: x.endpoint, p256dh: x.p256dh, auth: x.auth, sprache: x.sprache, kw_start_datum: "2026-11-30" });
+    const server = neuerServer({ rpcAntwort: {
+      push_plan_empfaenger: (a) => ({ data: a.p_kw === "2026-11-30" ? [z(g1), z(g2)] : [], error: null }),
+      push_versand_ergebnis: () => ({ data: { geloescht: 0 }, error: null })
+    } });
+    // "Heute" = Freitag 2026-11-27 (Berlin): 2026-11-30 ist der Montag der kommenden Woche
+    const FREITAG = Date.UTC(2026, 10, 27, 10, 0, 0);
+    const { handler, gesendet } = laden(server, envMit(), undefined, FREITAG);
+    let a = await rufe(handler, { aktion: "plan", kw: "2026-11-30", personalnummern: ["8888"] }, ADMIN);
+    pruefe("Plan: Admin, 2 Geraete gesendet", a.status === 200 && a.daten.geraete === 2 && a.daten.gesendet === 2 && !a.daten.schon, a);
+    pruefe("Plan: Empfaenger nur aus push_plan_empfaenger mit p_kw",
+      server.s.rpc.some(([n, x]) => n === "push_plan_empfaenger" && x.p_kw === "2026-11-30") &&
+      gesendet.length === 2 && gesendet.every((x) => [g1, g2].some((g) => g.endpoint === x.url)));
+    const n1 = await entschluesseln(g1, new Uint8Array(gesendet.find((x) => x.url === g1.endpoint).opt.body));
+    pruefe("Plan Deutsch: Titel, Text, Ziel planung, tag plan-<kw>",
+      n1.t === "Plan ist da" && n1.b === "Der Plan für nächste Woche ist da." && n1.z === "planung" && n1.tag === "plan-2026-11-30", n1);
+    const n2 = await entschluesseln(g2, new Uint8Array(gesendet.find((x) => x.url === g2.endpoint).opt.body));
+    pruefe("Plan Polnisch: in der Sprache des Abos", n2.t === "Plan jest gotowy", n2);
+    const ttl = Number(gesendet[0].opt.headers["TTL"]);
+    pruefe("Plan: TTL hoechstens 3 Tage", ttl > 0 && ttl <= 259200, ttl);
+
+    a = await rufe(handler, { aktion: "plan", kw: "2026-11-30" }, { Authorization: "Bearer ma-token" });
+    pruefe("Plan als Mitarbeiter: 403", a.status === 403);
+    a = await rufe(handler, { aktion: "plan", kw: "2026-11-30" }, { Authorization: "Bearer dispo-alt-token" });
+    pruefe("Plan als gesperrte Vertretung: 403", a.status === 403);
+    a = await rufe(handler, { aktion: "plan", kw: "2026-11-30" });
+    pruefe("Plan ohne Anmeldung: 401", a.status === 401);
+    for (const falsch of [undefined, "", "2026-12-01", "2026-02-30", "30.11.2026", "2026-11-30T00:00", 20261130]) {
+      const vorher = server.s.rpc.length;
+      a = await rufe(handler, { aktion: "plan", kw: falsch }, ADMIN);
+      pruefe("Plan mit falschem kw " + JSON.stringify(falsch) + ": 400, keine RPC", a.status === 400 && server.s.rpc.length === vorher, a);
+    }
+
+    // Schon gesendet: Log-Zeile vorhanden -> nichts senden, RPC gar nicht rufen
+    const schonServer = neuerServer({ push_plan_log: [{ kw_start_datum: "2026-11-30" }], rpcAntwort: {
+      push_plan_empfaenger: () => ({ data: [z(g1)], error: null }) } });
+    const schon = laden(schonServer, envMit());
+    a = await rufe(schon.handler, { aktion: "plan", kw: "2026-11-30" }, ADMIN);
+    pruefe("Plan schon gesendet: schon=true, nichts gesendet, keine RPC",
+      a.status === 200 && a.daten.schon === true && a.daten.gesendet === 0 && schon.gesendet.length === 0 &&
+      !schonServer.s.rpc.some(([n]) => n === "push_plan_empfaenger"), a);
+    // Datenbank liefert nichts (schon vermerkt / nicht veroeffentlicht): nichts gesendet
+    const leer = laden(neuerServer({ rpcAntwort: { push_plan_empfaenger: () => ({ data: [], error: null }) } }), envMit());
+    a = await rufe(leer.handler, { aktion: "plan", kw: "2026-12-07" }, ADMIN);
+    pruefe("Plan: leere Empfaengerliste -> nichts gesendet", a.status === 200 && a.daten.geraete === 0 && leer.gesendet.length === 0, a);
+    // Ohne VAPID: Fehler, Woche NICHT verbraucht (RPC nicht gerufen)
+    const ohneServer = neuerServer({ rpcAntwort: { push_plan_empfaenger: () => ({ data: [z(g1)], error: null }) } });
+    for (const fehlt of [{ VAPID_PRIVATE_KEY: "" }, { VAPID_SUBJECT: "" }]) {
+      const ohne = laden(ohneServer, envMit(fehlt));
+      a = await rufe(ohne.handler, { aktion: "plan", kw: "2026-11-30" }, ADMIN);
+      pruefe("Plan ohne " + Object.keys(fehlt)[0] + ": 500, Woche nicht verbraucht", a.status === 500 && ohne.gesendet.length === 0 &&
+        !ohneServer.s.rpc.some(([n]) => n === "push_plan_empfaenger"), a);
+    }
+    // Aktive Vertretung darf
+    const dServer = neuerServer({ rpcAntwort: { push_plan_empfaenger: () => ({ data: [], error: null }) } });
+    a = await rufe(laden(dServer, envMit()).handler, { aktion: "plan", kw: "2026-11-30" }, { Authorization: "Bearer dispo-token" });
+    pruefe("Plan als aktive Vertretung: erlaubt", a.status === 200, a);
+
+    // ---------- 5c. Review W1: Vermerk zuruecknehmen, wenn nichts ankam ----------
+    // Zustandsbehafteter Nachbau von push_plan_empfaenger / push_plan_log_zuruecknehmen (0020)
+    const zustandsServer = (abos, extra) => {
+      const srv = neuerServer({ push_plan_log: [], rpcAntwort: {
+        push_plan_empfaenger: (x) => {
+          if (extra && extra.fremdSendetGerade) {   // gleichzeitiger Aufruf war schneller
+            srv.s.push_plan_log.push({ kw_start_datum: x.p_kw, empfaenger: abos.length || 2 });
+            return { data: [], error: null };
+          }
+          if (srv.s.push_plan_log.some((l) => l.kw_start_datum === x.p_kw)) return { data: [], error: null };
+          srv.s.push_plan_log.push({ kw_start_datum: x.p_kw, empfaenger: abos.length });
+          return { data: abos.map((g) => Object.assign(z(g), { kw_start_datum: x.p_kw })), error: null };
+        },
+        push_plan_log_zuruecknehmen: (x) => {
+          const vorher = srv.s.push_plan_log.length;
+          srv.s.push_plan_log = srv.s.push_plan_log.filter((l) =>
+            !(l.kw_start_datum === x.p_kw && (!x.p_nur_ohne_empfaenger || l.empfaenger === 0)));
+          return { data: vorher - srv.s.push_plan_log.length, error: null };
+        },
+        push_versand_ergebnis: (x) => (extra && extra.ergebnisWirft) ? Promise.reject(new Error("Netz weg")) : ({ data: { geloescht: 0 }, error: null })
+      } });
+      return srv;
+    };
+    const zurueck = (srv) => srv.s.rpc.filter(([n]) => n === "push_plan_log_zuruecknehmen");
+
+    // a) Push-Dienst lehnt alles ab -> 0 gesendet -> Vermerk weg, zweiter Aufruf sendet erneut
+    let zs = zustandsServer([g1, g2]);
+    let ld = laden(zs, envMit(), () => 500, FREITAG);
+    a = await rufe(ld.handler, { aktion: "plan", kw: "2026-11-30" }, ADMIN);
+    pruefe("W1: 0 gesendet -> Vermerk zurueckgenommen (ohne Einschraenkung)",
+      a.status === 200 && a.daten.gesendet === 0 && zs.s.push_plan_log.length === 0 &&
+      zurueck(zs).length === 1 && zurueck(zs)[0][1].p_kw === "2026-11-30" && zurueck(zs)[0][1].p_nur_ohne_empfaenger === false, a);
+    const ld2 = laden(zs, envMit(), undefined, FREITAG);
+    a = await rufe(ld2.handler, { aktion: "plan", kw: "2026-11-30" }, ADMIN);
+    pruefe("W1: danach sendet erneutes Veroeffentlichen wirklich", a.status === 200 && a.daten.gesendet === 2 && !a.daten.schon &&
+      ld2.gesendet.length === 2 && zs.s.push_plan_log.length === 1, a);
+
+    // b) teilweise zugestellt -> Vermerk bleibt, zweiter Aufruf: schon
+    zs = zustandsServer([g1, g2]);
+    ld = laden(zs, envMit(), (url) => url === g1.endpoint ? 201 : 500, FREITAG);
+    a = await rufe(ld.handler, { aktion: "plan", kw: "2026-11-30" }, ADMIN);
+    pruefe("W1: teilweise zugestellt -> Vermerk bleibt", a.status === 200 && a.daten.gesendet === 1 && a.daten.fehler === 1 &&
+      zs.s.push_plan_log.length === 1 && zurueck(zs).length === 0, a);
+    a = await rufe(ld.handler, { aktion: "plan", kw: "2026-11-30" }, ADMIN);
+    pruefe("W1: teilweise zugestellt -> naechster Aufruf schon=true", a.status === 200 && a.daten.schon === true, a);
+
+    // c) keine Empfaenger (niemand mit Push) -> eigener Vermerk (empfaenger 0) weg
+    zs = zustandsServer([]);
+    ld = laden(zs, envMit(), undefined, FREITAG);
+    a = await rufe(ld.handler, { aktion: "plan", kw: "2026-11-30" }, ADMIN);
+    pruefe("W1: 0 Empfaenger -> Vermerk zurueckgenommen (nur ohne Empfaenger)",
+      a.status === 200 && a.daten.geraete === 0 && zs.s.push_plan_log.length === 0 &&
+      zurueck(zs).length === 1 && zurueck(zs)[0][1].p_nur_ohne_empfaenger === true, a);
+
+    // d) Wettlauf: gleichzeitiger Aufruf sendet gerade (sein Vermerk hat Empfaenger) -> bleibt
+    zs = zustandsServer([g1, g2], { fremdSendetGerade: true });
+    ld = laden(zs, envMit(), undefined, FREITAG);
+    a = await rufe(ld.handler, { aktion: "plan", kw: "2026-11-30" }, ADMIN);
+    pruefe("W1: Wettlauf -> Vermerk des anderen Aufrufs bleibt", a.status === 200 && a.daten.gesendet === 0 &&
+      zs.s.push_plan_log.length === 1 && zs.s.push_plan_log[0].empfaenger === 2 && ld.gesendet.length === 0, a);
+
+    // e) Ausnahme nach der Empfaenger-RPC -> 500 und Vermerk weg
+    zs = zustandsServer([g1], { ergebnisWirft: true });
+    ld = laden(zs, envMit(), () => 410, FREITAG);
+    a = await rufe(ld.handler, { aktion: "plan", kw: "2026-11-30" }, ADMIN);
+    pruefe("W1: Ausnahme beim Versand -> 500, Vermerk zurueckgenommen",
+      a.status === 500 && zs.s.push_plan_log.length === 0 && zurueck(zs).length === 1 && zurueck(zs)[0][1].p_nur_ohne_empfaenger === false, a);
+
+    // ---------- 5d. Review W2: Text "naechste Woche" nur fuer die kommende Woche ----------
+    zs = zustandsServer([g1, g2]);
+    ld = laden(zs, envMit(), undefined, FREITAG);
+    a = await rufe(ld.handler, { aktion: "plan", kw: "2026-12-07" }, ADMIN);
+    const k1 = await entschluesseln(g1, new Uint8Array(ld.gesendet.find((x) => x.url === g1.endpoint).opt.body));
+    const k2 = await entschluesseln(g2, new Uint8Array(ld.gesendet.find((x) => x.url === g2.endpoint).opt.body));
+    pruefe("W2: uebernaechste Woche -> 'Der Plan für KW 50 ist da.', Titel gleich",
+      k1.t === "Plan ist da" && k1.b === "Der Plan für KW 50 ist da." && k1.tag === "plan-2026-12-07", k1);
+    pruefe("W2: Polnisch mit KW-Nummer", k2.t === "Plan jest gotowy" && k2.b === "Plan na tydzień 50 jest gotowy.", k2);
+    // "Heute" ist Montag 2026-11-30: dieselbe Woche ist NICHT "naechste Woche"
+    zs = zustandsServer([g1]);
+    ld = laden(zs, envMit(), undefined, Date.UTC(2026, 10, 30, 9, 0, 0));
+    a = await rufe(ld.handler, { aktion: "plan", kw: "2026-11-30" }, ADMIN);
+    const k3 = await entschluesseln(g1, new Uint8Array(ld.gesendet[0].opt.body));
+    pruefe("W2: laufende Woche (heute Montag) -> KW-Text", k3.b === "Der Plan für KW 49 ist da.", k3);
+    zs = zustandsServer([g1]);
+    ld = laden(zs, envMit(), undefined, Date.UTC(2026, 10, 30, 9, 0, 0));
+    a = await rufe(ld.handler, { aktion: "plan", kw: "2026-12-07" }, ADMIN);
+    const k4 = await entschluesseln(g1, new Uint8Array(ld.gesendet[0].opt.body));
+    pruefe("W2: heute Montag, kw = in 7 Tagen -> 'naechste Woche'", k4.b === "Der Plan für nächste Woche ist da.", k4);
+
+    // naechsterMontagBerlin: Kalendertag in Muenchen, nicht UTC
+    const { kontext: kx } = laden(neuerServer({}), envMit());
+    const nm = (ms) => kx.naechsterMontagBerlin(ms);
+    const faelle = [
+      [Date.UTC(2026, 10, 27, 10, 0), "2026-11-30", "Freitag"],
+      [Date.UTC(2026, 10, 29, 22, 30), "2026-11-30", "Sonntag 23:30 Berlin (Winter)"],
+      [Date.UTC(2026, 10, 29, 23, 30), "2026-12-07", "Montag 00:30 Berlin (Winter, UTC noch Sonntag)"],
+      [Date.UTC(2026, 10, 30, 10, 0), "2026-12-07", "Montag"],
+      [Date.UTC(2026, 6, 5, 21, 59), "2026-07-06", "Sonntag 23:59 Berlin (Sommer)"],
+      [Date.UTC(2026, 6, 5, 22, 1), "2026-07-13", "Montag 00:01 Berlin (Sommer)"],
+      [Date.UTC(2026, 11, 31, 12, 0), "2027-01-04", "Jahreswechsel"]
+    ];
+    const falsch = faelle.filter(([ms, soll]) => nm(ms) !== soll).map(([ms, soll, was]) => was + ": " + nm(ms) + " statt " + soll);
+    pruefe("W2: naechsterMontagBerlin (Zeitzone, Sommer/Winter, Jahreswechsel)", falsch.length === 0, falsch);
+  }
+
   // ---------- 6. Texte: 12 Sprachen, keine Namen/Nummern, keine offenen Platzhalter ----------
   {
     const sprachen = ["de", "en", "uk", "tr", "bs", "hr", "sr", "hu", "ro", "es", "el", "pl"];
@@ -382,6 +575,26 @@ const CRON = { "x-cron-geheimnis": "x".repeat(40) };
     const de = kontext.nachrichtBoerse({ sprache: "de", datum: "2026-12-02", schicht_id: "FRUEH", beginn: "04:00", ende: "08:00" }).t;
     const fremd = sprachen.filter((sp) => sp !== "de" && kontext.nachrichtBoerse({ sprache: sp, datum: "2026-12-02", schicht_id: "FRUEH", beginn: "04:00", ende: "08:00" }).t === de);
     pruefe("Fremdsprachen nicht deutsch", fremd.length === 0, fremd);
+    // Plan: in JEDER Sprache eigener Eintrag (kein stiller Rueckfall auf Deutsch)
+    const TX = vm.runInContext("TEXTE", kontext);   // const der Function: nur im Kontext sichtbar
+    const planFehlt = sprachen.filter((sp) => !TX[sp] || typeof TX[sp].plan_titel !== "string" || typeof TX[sp].plan_text !== "string" ||
+      !TX[sp].plan_titel.trim() || !TX[sp].plan_text.trim() || /[{}]/.test(TX[sp].plan_titel + TX[sp].plan_text));
+    pruefe("Plan: Titel und Text in allen 12 Sprachen", planFehlt.length === 0, planFehlt);
+    const planDeutsch = sprachen.filter((sp) => sp !== "de" && TX[sp] && (TX[sp].plan_titel === TX.de.plan_titel || TX[sp].plan_text === TX.de.plan_text));
+    pruefe("Plan: Fremdsprachen nicht deutsch", planDeutsch.length === 0, planDeutsch);
+    // W2: KW-Text in JEDER Sprache eigener Eintrag mit {kw}, gefuellt ohne offene Platzhalter
+    const kwFehlt = sprachen.filter((sp) => {
+      const v = TX[sp] && TX[sp].plan_text_kw;
+      if (typeof v !== "string" || !v.includes("{kw}")) return true;
+      if (sp !== "de" && v === TX.de.plan_text_kw) return true;
+      const n = kontext.nachrichtPlan({ sprache: sp, kw_start_datum: "2026-12-07", personalnummer: "9001" }, "2026-11-30");
+      return !n.b.includes("50") || /[{}]/.test(n.b) || /9001/.test(JSON.stringify(n)) || n.t !== TX[sp].plan_titel;
+    });
+    pruefe("W2: KW-Text des Plans in allen 12 Sprachen (eigen, mit KW-Nummer)", kwFehlt.length === 0, kwFehlt);
+    const ohneNaechster = kontext.nachrichtPlan({ sprache: "de", kw_start_datum: "2026-11-30" });
+    pruefe("W2: ohne Vergleichsdatum lieber KW-Text als falsches 'naechste Woche'", ohneNaechster.b === "Der Plan für KW 49 ist da.", ohneNaechster);
+    const np = kontext.nachrichtPlan({ sprache: "xx", kw_start_datum: "2026-11-30", personalnummer: "9001" });
+    pruefe("Plan: unbekannte Sprache Deutsch, ohne Nummern", np.t === "Plan ist da" && !/9001/.test(JSON.stringify(np)), np);
     const unbekannt = kontext.nachrichtErinnerung({ sprache: "xx", kw_start_datum: "2026-11-30", frist: "2026-11-27T11:00:00Z" });
     pruefe("Unbekannte Sprache: Deutsch", unbekannt.t === "Verfügbarkeit abgeben");
     pruefe("KW-Nummer: 2026-11-30 = 49, 2026-12-28 = 53, 2027-01-04 = 1",

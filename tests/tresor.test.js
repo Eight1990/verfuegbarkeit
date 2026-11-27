@@ -379,6 +379,203 @@ test("Leck-Test mit erfundener Stammliste: Passwort-Marker nie in Hülle oder Kl
   assert.strictEqual(inhalt.profile.length, 32);
 });
 
+// ======================= Tresor v2 (Vertretung, 26.11.2026) =======================
+const VERTRETUNG = "11111111-2222-4333-8444-555555555555";
+const ANDERE = "66666666-7777-4888-9999-aaaaaaaaaaaa";
+const PW_V = "Die Vertretung plant heute mit";
+const MINIJOB_V2 = { stand: "2026-11-26", dateiname: "lohn.csv", personen: {
+  "10002": { eintritt: "2026-01-01", austritt: null, abgerechnetBis: "2026-10", svBrutto: 512.5, stunden: 40, minijobMerkmal: "ja" } } };
+async function adminKey(pw, salz) { return T.schluesselAbleiten(pw || PW, salz, ITER); }
+async function v2Grund() {
+  const salz = T.salzNeu();
+  const kek = await adminKey(PW, salz);
+  const inhalt = T.inhaltBauen(PROFILE, ZUORDNUNG, QUELLE, undefined, MINIJOB_V2);
+  const h = await T.huelle2Neu(kek, T.b64(salz), ITER, inhalt, { by: "admin" });
+  return { salz, kek, inhalt, h };
+}
+async function vertretungMitFreigabe() {
+  const g = await v2Grund();
+  const paar = await T.schluesselpaarNeu(PW_V, ITER);
+  const h = await T.huelle2Neu(g.kek, T.b64(g.salz), ITER, g.inhalt);
+  const h2 = await T.zugangHinzufuegen(g.kek, h, VERTRETUNG, paar.oeffentlich);
+  return Object.assign(g, { paar, h: h2, zugangV: { an: VERTRETUNG, privat: paar.privat } });
+}
+
+test("v2: neu anlegen und öffnen, Minijob und Zuordnung bleiben", async () => {
+  const g = await v2Grund();
+  assert.strictEqual(g.h.v, 2);
+  assert.deepStrictEqual(T.zugaengeListe(g.h), [{ an: "admin", typ: "pw" }]);
+  const zurueck = await T.entschluesseln2(g.kek, T.huelleDekodierenAlle(T.huelle2Kodieren(g.h)));
+  assert.deepStrictEqual(zurueck, g.inhalt);
+  assert.strictEqual(zurueck.minijob.personen["10002"].svBrutto, 512.5);
+  assert.deepStrictEqual(zurueck.zuordnung, { "anna mustermann": "10001" });
+  assert.ok(!JSON.stringify(g.h).includes("Mustermann"), "Name in der Hülle");
+});
+
+test("v2: falsches Admin-Passwort → bekannte Meldung", async () => {
+  const g = await v2Grund();
+  const falsch = await T.schluesselAbleiten("Ein ganz anderer langer Satz", g.salz, ITER);
+  await erwarteFehler(() => T.entschluesseln2(falsch, g.h), /Tresor-Passwort falsch/);
+});
+
+test("v2: Umstellung v1→v2 – alte Hülle zurück, gemerkter Schlüssel passt weiter", async () => {
+  const salz = T.salzNeu();
+  const kek = await adminKey(PW, salz);
+  const inhalt = T.inhaltBauen(PROFILE, ZUORDNUNG, QUELLE, undefined, MINIJOB_V2);
+  const h1 = await T.verschluesseln(kek, T.b64(salz), ITER, inhalt);
+  const r = await T.umstellenV1(kek, h1, { by: "admin" });
+  assert.deepStrictEqual(r.alt, T.huelleLesen(h1), "alte Hülle für die Sicherung");
+  assert.strictEqual(r.huelle.v, 2);
+  // derselbe (z. B. auf dem Gerät gemerkte) Schlüssel öffnet v2
+  assert.deepStrictEqual(await T.entschluesseln2(kek, r.huelle), inhalt);
+  // auch frisch aus dem Passwort abgeleitet
+  const kek2 = await adminKey(PW, T.vonB64(r.huelle.zugaenge[0].salt));
+  assert.deepStrictEqual(await T.entschluesseln2(kek2, r.huelle), inhalt);
+  // falsches Passwort bei der Umstellung bricht ab
+  const falsch = await T.schluesselAbleiten("Ein ganz anderer langer Satz", salz, ITER);
+  await erwarteFehler(() => T.umstellenV1(falsch, h1), /Tresor-Passwort falsch/);
+});
+
+test("v2: alte App-Version (huelleLesen/huelleDekodieren) lehnt v2 mit Neu-laden-Hinweis ab", async () => {
+  const g = await v2Grund();
+  assert.throws(() => T.huelleLesen(g.h), /neu laden|unerwartete Felder/);
+  assert.throws(() => T.huelleDekodieren(T.huelle2Kodieren(g.h)), /neu laden|unerwartete Felder/);
+  // v1 wird von huelleDekodierenAlle weiter gelesen
+  const h1 = await T.verschluesseln(g.kek, T.b64(g.salz), ITER, g.inhalt);
+  assert.strictEqual(T.huelleDekodierenAlle(T.huelleKodieren(h1)).v, 1);
+});
+
+test("v2: Vertretung – vor Freigabe kein Zugang, danach lesen und schreiben", async () => {
+  const g = await v2Grund();
+  const paar = await T.schluesselpaarNeu(PW_V, ITER);
+  const zugangV = { an: VERTRETUNG, privat: paar.privat };
+  await erwarteFehler(() => T.entschluesseln2(zugangV, g.h), /noch nicht freigegeben/);
+  const h2 = await T.zugangHinzufuegen(g.kek, g.h, VERTRETUNG, paar.oeffentlich, { by: "admin" });
+  assert.deepStrictEqual(T.zugaengeListe(h2).map((z) => z.an).sort(), [VERTRETUNG, "admin"].sort());
+  assert.strictEqual(h2.gen, g.h.gen, "Freigabe wechselt die Generation nicht");
+  assert.deepStrictEqual(await T.entschluesseln2(zugangV, h2), g.inhalt);
+  // Vertretung speichert eine Änderung, Admin liest sie
+  const neu = T.inhaltBauen(PROFILE.slice(0, 1), {}, QUELLE, undefined, MINIJOB_V2);
+  const h3 = await T.verschluesseln2(zugangV, h2, neu, { by: VERTRETUNG });
+  assert.strictEqual(h3.by, VERTRETUNG);
+  assert.deepStrictEqual(await T.entschluesseln2(g.kek, h3), neu);
+  assert.deepStrictEqual(T.zugaengeListe(h3), T.zugaengeListe(h2), "Zugänge bleiben beim Speichern");
+  // privater Schlüssel nach Neuladen: aus Passwort + Briefkasten
+  const privat2 = await T.privatOeffnen(PW_V, paar.oeffentlich, paar.privat_verpackt);
+  assert.deepStrictEqual(await T.entschluesseln2({ an: VERTRETUNG, privat: privat2 }, h3), neu);
+  await erwarteFehler(() => T.privatOeffnen("Ein ganz anderer langer Satz", paar.oeffentlich, paar.privat_verpackt), /Passwort falsch/);
+  // fremdes Konto mit gültigem Schlüssel, aber ohne Freigabe
+  const fremd = await T.schluesselpaarNeu(PW_V, ITER);
+  await erwarteFehler(() => T.entschluesseln2({ an: ANDERE, privat: fremd.privat }, h3), /noch nicht freigegeben/);
+  // fremder Schlüssel unter der Kennung der Vertretung
+  await erwarteFehler(() => T.entschluesseln2({ an: VERTRETUNG, privat: fremd.privat }, h3), /nicht mehr gültig/);
+});
+
+test("v2: nur der Haupt-Admin darf freigeben, entziehen, neu anlegen, Passwort wechseln", async () => {
+  const v = await vertretungMitFreigabe();
+  const fremd = await T.schluesselpaarNeu(PW_V, ITER);
+  await erwarteFehler(() => T.zugangHinzufuegen(v.zugangV, v.h, ANDERE, fremd.oeffentlich), /Nur der Haupt-Admin/);
+  await erwarteFehler(() => T.zugangEntziehen(v.zugangV, v.h), /Nur der Haupt-Admin/);
+  await erwarteFehler(() => T.huelle2Neu(v.zugangV, T.b64(v.salz), ITER, v.inhalt), /Nur der Haupt-Admin/);
+  await erwarteFehler(() => T.passwortWechseln2(v.zugangV, v.h, v.kek, T.b64(v.salz), ITER), /Nur der Haupt-Admin/);
+  await erwarteFehler(() => T.zugangHinzufuegen(v.kek, v.h, "admin", fremd.oeffentlich), /ungültige Konto-Kennung/);
+  await erwarteFehler(() => T.zugangHinzufuegen(v.kek, v.h, "keine-uuid", fremd.oeffentlich), /ungültige Konto-Kennung/);
+});
+
+test("v2: Passwortwechsel rotiert den Datenschlüssel; Vertretung bleibt nur mit passendem Fingerabdruck", async () => {
+  const v = await vertretungMitFreigabe();
+  const salzNeu = T.salzNeu();
+  const kekNeu = await T.schluesselAbleiten("Ein neuer Satz für den Tresor", salzNeu, ITER);
+  const behalten = [{ an: VERTRETUNG, oeffentlich: v.paar.oeffentlich }];
+  const h2 = await T.passwortWechseln2(v.kek, v.h, kekNeu, T.b64(salzNeu), ITER, behalten, { by: "admin" });
+  assert.notStrictEqual(h2.gen, v.h.gen, "neue Generation");
+  assert.deepStrictEqual(await T.entschluesseln2(kekNeu, h2), v.inhalt);
+  await erwarteFehler(() => T.entschluesseln2(v.kek, h2), /Tresor-Passwort falsch/);
+  assert.deepStrictEqual(await T.entschluesseln2(v.zugangV, h2), v.inhalt, "Vertretung liest weiter");
+  assert.strictEqual(T.zugangFingerabdruck(h2, VERTRETUNG), v.paar.pruefcode);
+  // ohne behalten: Vertretung verliert den Zugang
+  const h3 = await T.passwortWechseln2(v.kek, v.h, kekNeu, T.b64(salzNeu), ITER, []);
+  await erwarteFehler(() => T.entschluesseln2(v.zugangV, h3), /noch nicht freigegeben/);
+  // anderer Schlüssel unter ihrer Kennung (z. B. untergeschoben) wird nicht übernommen
+  const fremd = await T.schluesselpaarNeu(PW_V, ITER);
+  await erwarteFehler(() => T.passwortWechseln2(v.kek, v.h, kekNeu, T.b64(salzNeu), ITER, [{ an: VERTRETUNG, oeffentlich: fremd.oeffentlich }]), /neu freigegeben/);
+});
+
+test("v2: Fingerabdruck in der Kopie; neue Freigabe nur nach Entziehen früherer Kopien", async () => {
+  const v = await vertretungMitFreigabe();
+  assert.strictEqual(T.zugangFingerabdruck(v.h, VERTRETUNG), v.paar.pruefcode);
+  assert.strictEqual(T.zugangFingerabdruck(v.h, ANDERE), null);
+  // Fingerabdruck manipuliert → Kopie öffnet nicht mehr
+  const fp = Object.assign({}, v.h, { zugaenge: v.h.zugaenge.map((z) => z.an === VERTRETUNG ? Object.assign({}, z, { fp: "AAAA-AAAA-AAAA" }) : z) });
+  await erwarteFehler(() => T.entschluesseln2(v.zugangV, fp), /nicht mehr gültig/);
+  // zweite Vertretung freigeben, solange die erste noch eine Kopie hat → Abbruch
+  const neu = await T.schluesselpaarNeu(PW_V, ITER);
+  await erwarteFehler(() => T.zugangHinzufuegen(v.kek, v.h, ANDERE, neu.oeffentlich), /früheren Vertretung/);
+  const leer = await T.zugangEntziehen(v.kek, v.h);
+  const h2 = await T.zugangHinzufuegen(v.kek, leer, ANDERE, neu.oeffentlich);
+  assert.deepStrictEqual(await T.entschluesseln2({ an: ANDERE, privat: neu.privat }, h2), v.inhalt);
+  // dieselbe Vertretung neu freigeben (neuer Briefkasten) ersetzt ihre Kopie
+  const neu2 = await T.schluesselpaarNeu(PW_V, ITER);
+  const h3 = await T.zugangHinzufuegen(v.kek, h2, ANDERE, neu2.oeffentlich);
+  assert.strictEqual(T.zugangFingerabdruck(h3, ANDERE), neu2.pruefcode);
+});
+
+test("v2: Entziehen wechselt den Datenschlüssel; alte Kopie der Vertretung nützt nichts mehr", async () => {
+  const v = await vertretungMitFreigabe();
+  const h2 = await T.zugangEntziehen(v.kek, v.h, { by: "admin" });
+  assert.notStrictEqual(h2.gen, v.h.gen, "neue Generation");
+  assert.deepStrictEqual(T.zugaengeListe(h2), [{ an: "admin", typ: "pw" }]);
+  assert.deepStrictEqual(await T.entschluesseln2(v.kek, h2), v.inhalt);
+  await erwarteFehler(() => T.entschluesseln2(v.zugangV, h2), /noch nicht freigegeben/);
+  // Angriff: alte Kopie der Vertretung in die neue Hülle zurückschmuggeln
+  const altKopie = v.h.zugaenge.find((z) => z.an === VERTRETUNG);
+  const geschmuggelt = Object.assign({}, h2, { zugaenge: h2.zugaenge.concat([altKopie]) });
+  await erwarteFehler(() => T.entschluesseln2(v.zugangV, geschmuggelt), /nicht mehr gültig/);
+  await erwarteFehler(() => T.entschluesseln2(v.kek, geschmuggelt), /verändert/);
+});
+
+test("v2: Manipulation der Hülle wird erkannt", async () => {
+  const v = await vertretungMitFreigabe();
+  // Zugang der Vertretung entfernt → Inhalt-Prüfung schlägt fehl
+  const ohne = Object.assign({}, v.h, { zugaenge: v.h.zugaenge.filter((z) => z.an === "admin") });
+  await erwarteFehler(() => T.entschluesseln2(v.kek, ohne), /verändert/);
+  // Generation getauscht
+  const gen = Object.assign({}, v.h, { gen: T.b64(T.salzNeu()) });
+  await erwarteFehler(() => T.entschluesseln2(v.kek, gen), /Tresor-Passwort falsch|verändert/);
+  // Autor geändert
+  const by = Object.assign({}, v.h, { by: "jemand" });
+  await erwarteFehler(() => T.entschluesseln2(v.kek, by), /verändert/);
+  // Kopie der Vertretung auf andere Kennung umgeschrieben
+  const umbenannt = Object.assign({}, v.h, { zugaenge: v.h.zugaenge.map((z) => z.an === VERTRETUNG ? Object.assign({}, z, { an: ANDERE }) : z) });
+  await erwarteFehler(() => T.entschluesseln2({ an: ANDERE, privat: v.paar.privat }, umbenannt), /nicht mehr gültig/);
+  // Strukturprüfung
+  assert.throws(() => T.huelle2Lesen(Object.assign({}, v.h, { extra: 1 })), /unerwartete Felder/);
+  assert.throws(() => T.huelle2Lesen(Object.assign({}, v.h, { zugaenge: v.h.zugaenge.filter((z) => z.an !== "admin") })), /Haupt-Admins fehlt/);
+  assert.throws(() => T.huelle2Lesen(Object.assign({}, v.h, { zugaenge: v.h.zugaenge.concat([v.h.zugaenge[0]]) })), /doppelt/);
+  assert.throws(() => T.huelle2Lesen(Object.assign({}, v.h, { zugaenge: v.h.zugaenge.map((z) => Object.assign({}, z, { typ: z.typ === "pw" ? "pk" : "pw" })) })), /falschen Typ/);
+});
+
+test("v2: Prüfcode 12 Zeichen, gleich für gleichen Schlüssel, verschieden für andere", async () => {
+  const a = await T.schluesselpaarNeu(PW_V, ITER);
+  const b = await T.schluesselpaarNeu(PW_V, ITER);
+  assert.ok(/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/.test(a.pruefcode), a.pruefcode);
+  assert.strictEqual(await T.pruefcode(a.oeffentlich), a.pruefcode);
+  assert.notStrictEqual(a.pruefcode, b.pruefcode);
+  await erwarteFehler(() => T.pruefcode({ kty: "EC", crv: "P-384", x: a.oeffentlich.x, y: a.oeffentlich.y }), /ungültiger öffentlicher Schlüssel/);
+});
+
+test("v2: Briefkasten der Vertretung enthält nichts Lesbares", async () => {
+  const paar = await T.schluesselpaarNeu(PW_V, ITER);
+  const text = JSON.stringify({ oeffentlich: paar.oeffentlich, privat_verpackt: paar.privat_verpackt });
+  assert.ok(!/"d"\s*:/.test(text), "privater JWK-Anteil d sichtbar");
+  assert.ok(!text.includes(PW_V), "Passwort sichtbar");
+  assert.deepStrictEqual(Object.keys(paar.privat_verpackt).sort(), ["ct", "iv", "kdf", "salt", "v"]);
+  await erwarteFehler(() => T.schluesselpaarNeu("kurz", ITER), /mindestens 16/);
+  // Briefkasten an fremden öffentlichen Schlüssel gehängt → öffnet nicht
+  const fremd = await T.schluesselpaarNeu(PW_V, ITER);
+  await erwarteFehler(() => T.privatOeffnen(PW_V, fremd.oeffentlich, paar.privat_verpackt), /Passwort falsch/);
+});
+
 (async () => {
   for (const f of faelle) {
     try { await f.fn(); bestanden++; console.log("ok   " + f.name); }

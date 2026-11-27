@@ -111,12 +111,14 @@ Deno.serve(async (req: Request) => {
   const { data: userDaten, error: userFehler } = await admin.auth.getUser(token);
   if (userFehler || !userDaten?.user) return antwort({ fehler: "Nicht angemeldet." }, 401);
 
+  // Haupt-Admin und aktive Vertretung (Migration 0018); gesperrte Vertretung = 403,
+  // ebenso Vertretung mit offenem Pflicht-Passwortwechsel (muss_pw_aendern).
   const { data: adminZeile } = await admin
     .from("admins")
-    .select("user_id")
+    .select("user_id, aktiv, muss_pw_aendern")
     .eq("user_id", userDaten.user.id)
     .maybeSingle();
-  if (!adminZeile) return antwort({ fehler: "Keine Admin-Berechtigung." }, 403);
+  if (!adminZeile || adminZeile.aktiv !== true || adminZeile.muss_pw_aendern === true) return antwort({ fehler: "Keine Admin-Berechtigung." }, 403);
 
   // --- 2. Eingabe lesen ----------------------------------------------
   let body: any;

@@ -10,7 +10,7 @@
      App beim naechsten Oeffnen neu (siehe "controllerchange" in index.html). */
 "use strict";
 
-const VERSION = "zig-app-2026-11-26-5";
+const VERSION = "zig-app-2026-11-27-2";
 const CACHE = "zig-app-dateien-" + VERSION;
 
 // Entscheidet, ob der Worker eine Anfrage anfasst. Reine Funktion (wird in tests/pwa.test.js geprueft).
@@ -34,8 +34,16 @@ function cacheSchluessel(url) {
 
 // Push (Stufe 2): erlaubte Ziele beim Antippen einer Nachricht. Alles andere -> Startseite.
 const ZIELE = ["start", "verf", "boerse", "planung"];
-function zielAdresse(ziel, scope) {
-  return new URL(ZIELE.indexOf(ziel) >= 0 && ziel !== "start" ? "./?ziel=" + ziel : "./", scope).href;
+// kw (optional, nur bei Ziel "planung"): Montag der veroeffentlichten Woche, sonst ohne Wirkung
+function zielAdresse(ziel, scope, kw) {
+  if (!(ZIELE.indexOf(ziel) >= 0 && ziel !== "start")) return new URL("./", scope).href;
+  const mitKw = ziel === "planung" && typeof kw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(kw);
+  return new URL("./?ziel=" + ziel + (mitKw ? "&kw=" + kw : ""), scope).href;
+}
+// Nachricht "Plan ist da" hat den tag "plan-JJJJ-MM-TT" -> Woche; sonst null
+function planKwAusTag(tag) {
+  const m = /^plan-(\d{4}-\d{2}-\d{2})$/.exec(String(tag || ""));
+  return m ? m[1] : null;
 }
 
 // Inhalt einer Push-Nachricht -> Anzeige (nur Text, gekuerzt; nie Adressen aus der Nachricht)
@@ -89,14 +97,15 @@ if (typeof self !== "undefined" && self.addEventListener) {   // nur im Browser 
   self.addEventListener("notificationclick", (e) => {
     e.notification.close();
     const ziel = (e.notification.data && e.notification.data.ziel) || "start";
+    const kw = ziel === "planung" ? planKwAusTag(e.notification.tag) : null;
     const scope = self.registration.scope;
     e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((liste) => {
       const offen = liste.find((c) => c.url.indexOf(scope) === 0);
       if (offen) {
-        offen.postMessage({ art: "ziel", ziel });
+        offen.postMessage(kw ? { art: "ziel", ziel, kw } : { art: "ziel", ziel });
         return offen.focus();
       }
-      return self.clients.openWindow(zielAdresse(ziel, scope));
+      return self.clients.openWindow(zielAdresse(ziel, scope, kw));
     }));
   });
 }
@@ -126,4 +135,4 @@ async function netzZuerst(req) {
 }
 
 // Fuer tests/pwa.test.js (im Browser ohne Wirkung)
-if (typeof module !== "undefined" && module.exports) module.exports = { strategie, cacheSchluessel, zielAdresse, anzeigeAus, VERSION };
+if (typeof module !== "undefined" && module.exports) module.exports = { strategie, cacheSchluessel, zielAdresse, planKwAusTag, anzeigeAus, VERSION };
