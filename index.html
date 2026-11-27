@@ -293,6 +293,16 @@
   .nf-name{display:block;font-weight:bold;}
   .nf-info,.nf-status{display:block;font-size:14px;color:#4d4d4d;margin-top:3px;}
   .nf-status.status-ja{color:#3d6b12;}
+  .nf-zeile{flex-wrap:wrap;}
+  .nf-zeile .nf-knopf{flex:1 1 220px;min-width:0;overflow-wrap:anywhere;}
+  .se-tag{border:1px solid var(--rand);border-radius:12px;padding:10px 12px;margin-bottom:10px;background:#fff;}
+  .se-tag.gesperrt{background:var(--hintergrund);color:var(--grau-hell);}
+  .se-tag-kopf{font-weight:bold;margin-bottom:6px;}
+  .se-schicht{display:flex;align-items:center;gap:12px;min-height:44px;padding:4px 0;cursor:pointer;overflow-wrap:anywhere;}
+  .se-schicht input,.se-feld input[type=checkbox]{flex:0 0 26px;width:26px;height:26px;margin:0;}
+  .se-schicht.aus{color:var(--grau-hell);}
+  .se-feld{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:10px 0;}
+  .se-feld select{min-height:44px;font-family:inherit;font-size:16px;}
   .status-ja{color:#3d6b12;font-weight:bold;}
   .status-nein{color:var(--rot);font-weight:bold;}
   .zeile-paar{display:flex;gap:8px;align-items:center;margin-bottom:8px;}
@@ -3531,7 +3541,7 @@ const MEHR_ANSICHTEN = new Set(["zeiten", "vorlage", "dispo", "export", "tresor"
 const ANSICHT_TITEL = {
   woche: "Wochenplanung", mitarbeiter: "Mitarbeiter", mehr: "Einstellungen", zeiten: "Zeiten und Frist",
   vorlage: "Dispo-Vorlage", dispo: "Fertige Dispo einlesen", export: "Verfügbarkeiten exportieren", tresor: "Tresor",
-  nachfrist: "Abgabe für eine Person öffnen", boerse: "Schichtbörse", push: "Benachrichtigungen (Push)"
+  nachfrist: "Abgabe für eine Person: öffnen oder selbst eintragen", boerse: "Schichtbörse", push: "Benachrichtigungen (Push)"
 };
 // Funktionsdeklarationen sind gehoisted, deshalb darf die Zuordnung hier oben stehen.
 const ADMIN_ANSICHTEN = {
@@ -3929,7 +3939,7 @@ function startSchnellaktionen() {
 
   // 1) Abgabe nachtraeglich oeffnen: gleiche Server-Funktion wie die Liste (nachfrist_oeffnen, Migration 0015)
   const k1 = karte("Abgabe nachträglich öffnen", "person",
-    "Für Nachzügler oder Falsch-Klick. " + NACHFRIST_MINUTEN + " Minuten offen, nur für diese Person.", "d2");
+    "Für Nachzügler oder Falsch-Klick. " + NACHFRIST_MINUTEN + " Minuten offen, nur für diese Person – oder in der Liste selbst eintragen.", "d2");
   const lab = el("label", null, "Personalnummer");
   lab.htmlFor = "adm-pnr";
   k1.appendChild(lab);
@@ -4104,13 +4114,15 @@ function uhrzeitText(iso) {
 }
 function adminNachfrist(ziel) {
   const karte = el("div", "karte");
-  karte.appendChild(el("h2", null, "Abgabe für eine Person öffnen"));
+  karte.appendChild(el("h2", null, "Abgabe für eine Person: öffnen oder selbst eintragen"));
   const kopf = el("p", null, TEXTE.laedt);
   karte.appendChild(kopf);
-  karte.appendChild(el("p", "hinweisbox",
+  const hinweis = el("p", "hinweisbox",
     "Für Nachzügler und Falsch-Klicks: Tippe auf den Namen. Nur diese Person kann dann " + NACHFRIST_MINUTEN +
     " Minuten lang ihre Verfügbarkeit abgeben oder ändern. Danach ist automatisch wieder zu. " +
-    "Sag der Person: App jetzt neu öffnen, eintragen und auf Senden tippen."));
+    "Sag der Person: App jetzt neu öffnen, eintragen und auf Senden tippen. " +
+    "Oder: Auf „Selbst eintragen“ tippen und die Verfügbarkeit für die Person eintragen (z. B. nach einem Anruf). Geht auch nach der Frist.");
+  karte.appendChild(hinweis);
   if (tresor.zustand !== "offen") karte.appendChild(el("p", "hinweisbox", "Tresor ist nicht offen: Es stehen nur Personalnummern da. Für Namen oben den Tresor öffnen."));
   const suche = document.createElement("input");
   suche.type = "search";
@@ -4119,6 +4131,9 @@ function adminNachfrist(ziel) {
   karte.appendChild(suche);
   const liste = el("div");
   karte.appendChild(liste);
+  // Eintragekarte "Selbst eintragen" (RPC abgabe_fuer_person, Migration 0019): ersetzt die Liste, solange offen
+  const eintrag = el("div", "verborgen");
+  karte.appendChild(eintrag);
   ziel.appendChild(karte);
 
   let d = null;
@@ -4161,6 +4176,10 @@ function adminNachfrist(ziel) {
         zu.onclick = () => oeffnen(pn, 0, zu);
         z.appendChild(zu);
       }
+      const selbst = el("button", "knopf-klein", "Selbst eintragen");
+      selbst.type = "button";
+      selbst.onclick = () => selbstEintragen(pn, selbst);
+      z.appendChild(selbst);
       liste.appendChild(z);
     });
   };
@@ -4202,6 +4221,168 @@ function adminNachfrist(ziel) {
       ? nameOder(pn) + ": Abgabe offen bis " + uhrzeitText(data.bis) + " Uhr. Danach automatisch wieder zu."
       : nameOder(pn) + ": Abgabe wieder geschlossen.");
     await laden();
+  };
+
+  // ---- Selbst eintragen: Admin traegt die Verfuegbarkeit fuer eine Person der aktiven Woche ein ----
+  const zurListe = () => {
+    eintrag.textContent = "";
+    eintrag.classList.add("verborgen");
+    [hinweis, suche, liste].forEach((x) => x.classList.remove("verborgen"));
+  };
+
+  const selbstEintragen = async (pn, knopf) => {
+    if (!d) return;
+    const kw = d.kw;
+    knopf.disabled = true;
+    let r;
+    try {
+      r = await Promise.all([
+        sb.from("week_days").select("datum, wochentag, gesperrt, grund").eq("kw_start_datum", kw).order("datum"),
+        sb.from("week_shifts").select("datum, schicht_id, name, sortierung, beginn, ende, aktiv")
+          .eq("kw_start_datum", kw).order("datum").order("sortierung"),
+        sb.from("availability").select("datum, schicht_id").eq("kw_start_datum", kw).eq("personalnummer", pn),
+        sb.from("submissions").select("max_schichten, abgegeben_am").eq("kw_start_datum", kw).eq("personalnummer", pn).maybeSingle(),
+        sb.from("planung").select("personalnummer").eq("kw_start_datum", kw).limit(1)
+      ]);
+    } catch (e) {
+      adminMeldung("schlecht", String((e && e.message) || e));
+      return;
+    } finally {
+      knopf.disabled = false;
+    }
+    for (let i = 0; i < 4; i++) if (r[i].error) { adminMeldung("schlecht", r[i].error.message); return; }
+    adminMeldung(null);
+
+    const proTag = {};
+    for (const s of r[1].data || []) if (s.aktiv) (proTag[s.datum] = proTag[s.datum] || []).push(s);
+    const tage = (r[0].data || []).map((t) => ({
+      datum: t.datum, wochentag: t.wochentag, gesperrt: t.gesperrt, grund: t.grund, schichten: proTag[t.datum] || []
+    }));
+    const vorher = new Set((r[2].data || []).map((v) => v.datum + "|" + v.schicht_id));
+    const abgabe = r[3].data;
+    const hatPlanung = !r[4].error && (r[4].data || []).length > 0;
+
+    [hinweis, suche, liste].forEach((x) => x.classList.add("verborgen"));
+    eintrag.textContent = "";
+    eintrag.classList.remove("verborgen");
+
+    eintrag.appendChild(el("h3", null, "Selbst eintragen: " + nameOder(pn) + " · " + kwText(kw)));
+    eintrag.appendChild(el("p", "hinweisbox",
+      (stammProfile[pn] && stammProfile[pn].name ? "Nr. " + pn + " · " : "") +
+      (abgabe && abgabe.abgegeben_am ? "Bisher abgegeben " + zeitpunktText(abgabe.abgegeben_am) : "Noch nicht abgegeben") +
+      ". Speichern ersetzt die bisherige Abgabe dieser Person."));
+    if (hatPlanung) {
+      eintrag.appendChild(el("p", "status-nein", "Für diese Woche gibt es schon eine Planung. Nach dem Speichern ggf. neu planen."));
+    }
+
+    // Höchstens … Schichten: wie in der Mitarbeiter-Ansicht keine Angabe oder 1 bis 10
+    const maxFeld = el("div", "se-feld");
+    const maxLab = el("label", null, "Höchstens");
+    maxLab.htmlFor = "se-max";
+    const maxSel = document.createElement("select");
+    maxSel.id = "se-max";
+    const leer = document.createElement("option");
+    leer.value = ""; leer.textContent = "keine Angabe";
+    maxSel.appendChild(leer);
+    for (let n = 1; n <= 10; n++) {
+      const o = document.createElement("option");
+      o.value = String(n); o.textContent = String(n);
+      maxSel.appendChild(o);
+    }
+    const maxAlt = abgabe ? abgabe.max_schichten : null;
+    maxSel.value = (maxAlt !== null && maxAlt !== undefined && maxAlt >= 1 && maxAlt <= 10) ? String(maxAlt) : "";
+    maxFeld.appendChild(maxLab);
+    maxFeld.appendChild(maxSel);
+    maxFeld.appendChild(el("span", null, "Schichten"));
+    eintrag.appendChild(maxFeld);
+
+    // Kann diese Woche nicht
+    const neinFeld = el("label", "se-feld");
+    const nein = document.createElement("input");
+    nein.type = "checkbox";
+    const angezeigt = new Set();
+    tage.forEach((t) => { if (!t.gesperrt) t.schichten.forEach((s) => angezeigt.add(t.datum + "|" + s.schicht_id)); });
+    const vorbelegt = new Set(Array.from(vorher).filter((k) => angezeigt.has(k)));
+    nein.checked = !!(abgabe && abgabe.abgegeben_am) && vorbelegt.size === 0;
+    neinFeld.appendChild(nein);
+    neinFeld.appendChild(el("span", null, "Kann diese Woche nicht"));
+    eintrag.appendChild(neinFeld);
+
+    const kaestchen = [];
+    const hm = (t) => (t || "").slice(0, 5);   // "uhr" ist in dieser Funktion der Timer weiter unten
+    if (!tage.length) eintrag.appendChild(el("p", null, "Für diese Woche sind keine Tage angelegt."));
+    tage.forEach((t) => {
+      const block = el("div", "se-tag" + (t.gesperrt ? " gesperrt" : ""));
+      block.appendChild(el("div", "se-tag-kopf", (TEXTE.wochentage[t.wochentag - 1] || "") + " · " + tagKurz(t.datum)));
+      if (t.gesperrt) {
+        block.appendChild(el("div", null, "Gesperrt" + (t.grund ? ": " + t.grund : "")));
+      } else if (!t.schichten.length) {
+        block.appendChild(el("div", null, "Keine Schicht an diesem Tag."));
+      } else {
+        t.schichten.forEach((s) => {
+          const lab = el("label", "se-schicht");
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.checked = vorbelegt.has(t.datum + "|" + s.schicht_id);
+          lab.appendChild(cb);
+          lab.appendChild(el("span", null, (s.name || s.schicht_id) + " · " + hm(s.beginn) + "–" + hm(s.ende)));
+          block.appendChild(lab);
+          kaestchen.push({ cb: cb, lab: lab, datum: t.datum, schicht_id: s.schicht_id });
+        });
+      }
+      eintrag.appendChild(block);
+    });
+
+    const neinAnwenden = () => {
+      kaestchen.forEach((k) => {
+        if (nein.checked) k.cb.checked = false;
+        k.cb.disabled = nein.checked;
+        k.lab.classList.toggle("aus", nein.checked);
+      });
+      maxSel.disabled = nein.checked;
+    };
+    nein.onchange = neinAnwenden;
+    neinAnwenden();
+
+    const knoepfe = el("div", "adm-knoepfe");
+    const bSpeichern = admKnopf("Speichern", "btn-d", null, true);
+    const bAbbrechen = admKnopf("Abbrechen", "btn-s", () => { adminMeldung(null); zurListe(); }, true);
+    knoepfe.appendChild(bSpeichern);
+    knoepfe.appendChild(bAbbrechen);
+    eintrag.appendChild(knoepfe);
+
+    bSpeichern.onclick = async () => {
+      const eintraege = nein.checked ? [] : kaestchen
+        .filter((k) => k.cb.checked)
+        .map((k) => ({ datum: k.datum, schicht_id: k.schicht_id }));
+      if (!nein.checked && !eintraege.length) {
+        adminMeldung("schlecht", "Bitte mindestens eine Schicht ankreuzen oder „Kann diese Woche nicht“ wählen.");
+        return;
+      }
+      bSpeichern.disabled = true; bAbbrechen.disabled = true;
+      let antwort;
+      try {
+        antwort = await sb.rpc("abgabe_fuer_person", {
+          p_personalnummer: pn,
+          p_max_schichten: (nein.checked || maxSel.value === "") ? null : Number(maxSel.value),
+          p_eintraege: eintraege
+        });
+      } catch (e) {
+        antwort = { error: { message: String((e && e.message) || e) } };
+      }
+      bSpeichern.disabled = false; bAbbrechen.disabled = false;
+      if (antwort.error) {
+        const m = antwort.error.message || "";
+        adminMeldung("schlecht", (antwort.error.code === "PGRST202" || /schema cache|Could not find the function|abgabe_fuer_person.*does not exist/i.test(m))
+          ? "Die Datenbank kennt das noch nicht: bitte supabase/migrations/0019_abgabe_fuer_person.sql im SQL Editor ausführen. (" + m + ")"
+          : m);
+        return;
+      }
+      adminMeldung("gut", nameOder(pn) + ": Verfügbarkeit gespeichert.");
+      zurListe();
+      await laden();
+    };
+    eintrag.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   suche.oninput = zeichneListe;

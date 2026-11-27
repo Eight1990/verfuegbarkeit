@@ -18,6 +18,7 @@
 --  10. Push-Abos (Migration 0017) nur eigene sichtbar, nur ueber Funktionen
 --      schreibbar, nur an Google/Apple/Mozilla-Adressen, Erinnerung nur an
 --      Personen ohne Abgabe und nie doppelt, Deaktivierte ohne Abos.
+--  11. die Abgabe fuer eine Person (Migration 0019) nur Admins erlaubt ist.
 --
 -- VORHER: es muessen mindestens ZWEI aktive Personalnummern angelegt sein.
 --         Am einfachsten: im Admin-Bereich die Datei
@@ -384,6 +385,60 @@ begin
 
   execute 'reset role';
   delete from public.nachfrist where personalnummer = v_a_pn and kw_start_datum = v_kw;
+
+  -- ------------------------------------------------------------------
+  -- 13a2) Abgabe fuer eine Person (Migration 0019): Mitarbeiter darf nicht,
+  --       Admin darf (auch nach der Frist, die hier noch abgelaufen ist)
+  -- ------------------------------------------------------------------
+  execute 'set local role authenticated';
+
+  begin
+    perform public.abgabe_fuer_person(
+      v_b_pn, null,
+      json_build_array(json_build_object('datum', v_datum, 'schicht_id', v_schicht))::jsonb
+    );
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Mitarbeiter speichert Abgabe fuer andere Person (0019)'::text,
+      'abgelehnt'::text, 'FEHLER: war moeglich'::text, false;
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Mitarbeiter speichert Abgabe fuer andere Person (0019)'::text,
+      'abgelehnt'::text, 'abgelehnt'::text, true;
+  end;
+
+  -- A fuer diesen Test kurz zum Admin machen (wird am Ende zurueckgerollt)
+  execute 'reset role';
+  insert into public.admins (user_id) values (v_a_user) on conflict do nothing;
+  execute 'set local role authenticated';
+
+  begin
+    -- doppelter Eintrag mit Absicht: muss zu 1 Schicht zusammengefasst werden
+    perform public.abgabe_fuer_person(
+      v_b_pn, null,
+      json_build_array(
+        json_build_object('datum', v_datum, 'schicht_id', v_schicht),
+        json_build_object('datum', v_datum, 'schicht_id', v_schicht)
+      )::jsonb
+    );
+    execute 'reset role';
+    select count(*) into v_zahl from public.availability
+     where personalnummer = v_b_pn and kw_start_datum = v_kw;
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Admin speichert Abgabe fuer Person nach Frist (0019)'::text,
+      'gespeichert, 1 Schicht'::text, ('gespeichert, ' || v_zahl)::text, (v_zahl = 1);
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Admin speichert Abgabe fuer Person nach Frist (0019)'::text,
+      'gespeichert, 1 Schicht'::text, ('FEHLER: ' || left(sqlerrm, 70))::text, false;
+  end;
+
+  execute 'reset role';
+  delete from public.admins where user_id = v_a_user;
+  delete from public.availability where personalnummer = v_b_pn and kw_start_datum = v_kw;
 
   -- Frist wieder herstellen
   execute 'reset role';

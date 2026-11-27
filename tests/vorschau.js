@@ -219,6 +219,23 @@ window.__LOG=[];
      const v=__store.nachfrist.find(x=>x.personalnummer===a.p_personalnummer&&x.kw_start_datum===START);
      if(v){v.bis=bis;v.geoeffnet_am=new Date().toISOString();}else __store.nachfrist.push({personalnummer:a.p_personalnummer,kw_start_datum:START,bis:bis,geoeffnet_am:new Date().toISOString()});
      __save();__LOG.push("nachfrist "+a.p_personalnummer+" "+min);return{data:{kw_start_datum:START,bis:bis},error:null};}
+   if(n==="abgabe_fuer_person"){
+     // Admin gibt fuer eine Person ab (ohne Fristpruefung), Woche = aktive_woche
+     if(ALS)return{data:null,error:{message:"Nur fuer Admins."}};
+     const pn=a.p_personalnummer,kw=START,liste=a.p_eintraege||[];
+     if(!__store.employees.some(e=>e.aktiv&&e.personalnummer===pn))return{data:null,error:{message:"Personalnummer ist nicht aktiv."}};
+     const gesperrt=new Set((__store.week_days||[]).filter(t=>t.kw_start_datum===kw&&t.gesperrt).map(t=>t.datum));
+     for(const e of liste){
+       const ok=(__store.week_shifts||[]).some(s=>s.kw_start_datum===kw&&s.aktiv&&s.datum===e.datum&&s.schicht_id===e.schicht_id)&&!gesperrt.has(e.datum);
+       if(!ok)return{data:null,error:{message:"Ungueltige Schicht"}};}
+     const am=new Date().toISOString();
+     __store.submissions=__store.submissions||[];
+     const sub=__store.submissions.find(s=>s.kw_start_datum===kw&&s.personalnummer===pn);
+     if(sub){sub.max_schichten=a.p_max_schichten;sub.abgegeben_am=am;sub.hinweis=null;}
+     else __store.submissions.push({kw_start_datum:kw,personalnummer:pn,max_schichten:a.p_max_schichten,hinweis:null,abgegeben_am:am});
+     __store.availability=(__store.availability||[]).filter(v=>!(v.kw_start_datum===kw&&v.personalnummer===pn))
+       .concat(liste.map(e=>({kw_start_datum:kw,personalnummer:pn,datum:e.datum,schicht_id:e.schicht_id})));
+     __save();__LOG.push("abgabe_fuer_person "+pn+" "+liste.length);return{data:am,error:null};}
    if(n==="planung_ersetzen"){
      const kw=a.kw,liste=a.eintraege||[];
      if(!kw||new Date(kw+"T00:00:00Z").getUTCDay()!==1)return{data:null,error:{message:"kw muss ein Montag sein"}};
