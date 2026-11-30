@@ -417,23 +417,32 @@ Deno.serve(async (req: Request) => {
       // Veroeffentlichen erneut sendet. Bei leerer Liste nur die eigene Zeile ohne
       // Empfaenger (empfaenger = 0): leer kann auch heissen, dass ein gleichzeitiger
       // Aufruf die Woche gerade sendet - dessen Vermerk bleibt.
-      const zuruecknehmen = async (nurOhneEmpfaenger: boolean) => {
-        const { error: zFehler } = await db.rpc("push_plan_log_zuruecknehmen",
-          { p_kw: kw, p_nur_ohne_empfaenger: nurOhneEmpfaenger });
-        if (zFehler) console.error("push_plan_log_zuruecknehmen:", zFehler.message);
+      // Rueckgabe true = Vermerk zurueckgenommen. Ein zweiter Versuch fängt kurze Datenbank-Fehler ab;
+      // scheitert auch er, meldet die Antwort vermerk_offen, damit die App es anzeigt (nicht still).
+      const zuruecknehmen = async (nurOhneEmpfaenger: boolean): Promise<boolean> => {
+        for (let versuch = 0; versuch < 2; versuch++) {
+          const { error: zFehler } = await db.rpc("push_plan_log_zuruecknehmen",
+            { p_kw: kw, p_nur_ohne_empfaenger: nurOhneEmpfaenger });
+          if (!zFehler) return true;
+          console.error("push_plan_log_zuruecknehmen:", zFehler.message);
+        }
+        return false;
       };
       if (!empfaenger.length) {
-        await zuruecknehmen(true);
-        return antwort({ geraete: 0, gesendet: 0, entfernt: 0, fehler: 0 });
+        const ok = await zuruecknehmen(true);
+        return antwort({ geraete: 0, gesendet: 0, entfernt: 0, fehler: 0, grund: "keine_empfaenger", ...(ok ? {} : { vermerk_offen: true }) });
       }
       let erg;
       try {
         erg = await alleSenden(db, empfaenger, (z) => nachrichtPlan(z, naechster), () => 3 * 86400);
       } catch (e) {
-        await zuruecknehmen(false);
-        return antwort({ fehler: intern("plan", e) }, 500);
+        const ok = await zuruecknehmen(false);
+        return antwort({ fehler: intern("plan", e), ...(ok ? {} : { vermerk_offen: true }) }, 500);
       }
-      if (erg.gesendet === 0) await zuruecknehmen(false);
+      if (erg.gesendet === 0) {
+        const ok = await zuruecknehmen(false);
+        return antwort({ ...erg, grund: "nicht_zugestellt", ...(ok ? {} : { vermerk_offen: true }) });
+      }
       return antwort(erg);
     }
     return antwort({ fehler: "Unbekannte Aktion." }, 400);

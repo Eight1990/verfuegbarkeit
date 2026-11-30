@@ -521,6 +521,30 @@ const CRON = { "x-cron-geheimnis": "x".repeat(40) };
     pruefe("W1: Ausnahme beim Versand -> 500, Vermerk zurueckgenommen",
       a.status === 500 && zs.s.push_plan_log.length === 0 && zurueck(zs).length === 1 && zurueck(zs)[0][1].p_nur_ohne_empfaenger === false, a);
 
+    // f) Review 2026-11-27: Grund in der Antwort, Rücknahme scheitert -> vermerk_offen (nicht still)
+    zs = zustandsServer([]);
+    ld = laden(zs, envMit(), undefined, FREITAG);
+    a = await rufe(ld.handler, { aktion: "plan", kw: "2026-11-30" }, ADMIN);
+    pruefe("R27: 0 Empfaenger -> grund keine_empfaenger, kein vermerk_offen",
+      a.daten.grund === "keine_empfaenger" && a.daten.vermerk_offen === undefined, a);
+    zs = zustandsServer([g1, g2]);
+    ld = laden(zs, envMit(), () => 500, FREITAG);
+    a = await rufe(ld.handler, { aktion: "plan", kw: "2026-11-30" }, ADMIN);
+    pruefe("R27: nichts zugestellt -> grund nicht_zugestellt, kein vermerk_offen",
+      a.daten.grund === "nicht_zugestellt" && a.daten.vermerk_offen === undefined && zs.s.push_plan_log.length === 0, a);
+    zs = zustandsServer([g1, g2]);
+    zs.s.rpcAntwort.push_plan_log_zuruecknehmen = () => ({ data: null, error: { message: "kurz weg" } });
+    ld = laden(zs, envMit(), () => 500, FREITAG);
+    a = await rufe(ld.handler, { aktion: "plan", kw: "2026-11-30" }, ADMIN);
+    pruefe("R27: Ruecknahme scheitert -> 2 Versuche, vermerk_offen true",
+      a.status === 200 && a.daten.vermerk_offen === true && zurueck(zs).length === 2, a);
+    zs = zustandsServer([g1, g2]);
+    let zVersuch = 0;
+    zs.s.rpcAntwort.push_plan_log_zuruecknehmen = () => (++zVersuch === 1 ? { data: null, error: { message: "kurz weg" } } : { data: 1, error: null });
+    ld = laden(zs, envMit(), () => 500, FREITAG);
+    a = await rufe(ld.handler, { aktion: "plan", kw: "2026-11-30" }, ADMIN);
+    pruefe("R27: zweiter Versuch klappt -> kein vermerk_offen", a.daten.vermerk_offen === undefined && zVersuch === 2, a);
+
     // ---------- 5d. Review W2: Text "naechste Woche" nur fuer die kommende Woche ----------
     zs = zustandsServer([g1, g2]);
     ld = laden(zs, envMit(), undefined, FREITAG);
