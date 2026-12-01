@@ -4783,7 +4783,7 @@ async function fedexMailEntwurf(kw, dateiname, empfaengerPromise, art, text) {
 }
 
 /* ---------- ZUEP-Liste: Farben in der FedEx-Datei (Kundenwunsch, Entscheidung Max 2026-12-01) ----------
-   Quelle bleibt die Excel des Disponenten (FedEx_ZÜP.xlsx, Blatt "Zeit ist Geld"). Der Browser merkt sich nur
+   Quelle bleibt die Excel des Disponenten (seit 01.12.2026 FedEx_ZÜP.xlsm, .xlsx geht auch; Blatt "Zeit ist Geld"). Der Browser merkt sich nur
    einen Zeiger auf die Datei (File System Access, in IndexedDB NUR auf diesem Geraet, nie auf dem Server).
    Beim FedEx-Knopf liest die App die Datei (zuep.js liest nur Name, ZUEP, Schulung) und legt den Status
    verschluesselt im Tresor ab (Abschnitt "zuep"). Nichts davon blockiert den Export: Ist die Datei nicht
@@ -10229,7 +10229,7 @@ function adminZuep(ziel) {
   ziel.appendChild(karte);
   karte.appendChild(el("h2", null, "ZÜP-Liste"));
   karte.appendChild(el("p", "hinweisbox", "Die FedEx-Datei färbt die Namen: grün = ZÜP und Schulung 11.2.3.9 gültig, gelb = nur ZÜP gültig, " +
-    "rot = keine gültige ZÜP. Gültig heißt: bis mindestens zum letzten Tag der Planwoche. Quelle ist deine Excel FedEx_ZÜP.xlsx " +
+    "rot = keine gültige ZÜP. Gültig heißt: bis mindestens zum letzten Tag der Planwoche. Quelle ist deine Excel FedEx_ZÜP.xlsm " +
     "(Blatt „Zeit ist Geld“). Die App liest daraus nur Name, ZÜP und Schulung – keine Passwörter, keine Telefonnummern. " +
     "Der Stand liegt verschlüsselt im Tresor; die Verknüpfung zur Datei nur in diesem Browser."));
   const meldung = el("div");
@@ -10282,8 +10282,10 @@ function adminZuep(ziel) {
     verkn.onclick = async () => {
       let neu;
       try {
-        [neu] = await window.showOpenFilePicker({ multiple: false, types: [{ description: "Excel",
-          accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] } }] });
+        // .xlsm ist seit 01.12.2026 die Hauptdatei (Makros laufen beim Lesen nicht: SheetJS liest nur Zellen)
+        [neu] = await window.showOpenFilePicker({ multiple: false, types: [{ description: "Excel (ZÜP-Liste)",
+          accept: { "application/vnd.ms-excel.sheet.macroEnabled.12": [".xlsm"],
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] } }] });
       } catch (x) { if (x && x.name === "AbortError") return; zeigeMeldung("schlecht", String((x && x.message) || x)); return; }
       verkn.disabled = true;
       try {
