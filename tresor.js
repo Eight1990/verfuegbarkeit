@@ -29,12 +29,18 @@
  *     quelle: { dateiname, zeilen, eingelesen_am },
  *     minijob: null | { stand: "JJJJ-MM-TT", dateiname,
  *       personen: { <personalnummer>: { eintritt, austritt, abgerechnetBis,
- *                                      svBrutto, stunden, minijobMerkmal } } } }
+ *                                      svBrutto, stunden, minijobMerkmal } } },
+ *     zuep: null | { stand: "JJJJ-MM-TT", dateiname,
+ *       personen: { <personalnummer>: { zuep_bis, schulung_bis, schulung_bestanden } } } }
  *   minijob (seit 11.11.2026, optional) ist der Minijob-Stand aus der monatlichen
  *   Lohnabrechnung (seit Teil 5 aus den Lohndaten-Spalten der Stammliste): keine
  *   Namen, nur diese Felder. Inhalte ohne minijob laden weiter (minijob = null).
  *   einsatz_von/einsatz_bis (seit Teil 5): Einsatzzeitraum laut Stammliste,
  *   "JJJJ-MM-TT" oder null; ältere Profile ohne die Felder laden mit null.
+ *   zuep (seit 01.12.2026, optional): Stand Zuverlaessigkeitsueberpruefung und Schulung
+ *   11.2.3.9 je Personalnummer aus der Excel des Disponenten; keine Namen, nur diese
+ *   Felder, nur fuer Personen mit Profil. Inhalte ohne zuep laden weiter (zuep = null);
+ *   aeltere App-Versionen verwerfen den Abschnitt beim Lesen.
  *   VERSION bleibt 1.
  */
 (function (wurzel, fabrik) {
@@ -61,6 +67,8 @@
   // Minijob-Stand je Personalnummer (Whitelist; alles andere aus der CSV faellt weg)
   var MINIJOB_FELDER = ["eintritt", "austritt", "abgerechnetBis", "svBrutto", "stunden", "minijobMerkmal"];
   var MINIJOB_MERKMALE = ["ja", "nein", "?"];
+  // ZUEP-/Schulungsstand je Personalnummer (Whitelist; alles andere aus der Excel faellt weg)
+  var ZUEP_FELDER = ["zuep_bis", "schulung_bis", "schulung_bestanden"];
   var PN_MUSTER = /^[A-Za-z0-9._-]{1,20}$/; // wie in supabase/functions/import-stammliste
   var FEHLER_PASSWORT = "Tresor-Passwort falsch oder Tresor beschädigt.";
 
@@ -325,13 +333,54 @@
     };
   }
 
+  // Prueft einen ZUEP-/Schulungsstand (Abschnitt zuep) wie minijobPruefen und gibt eine saubere
+  // Kopie zurueck (Personen nach Personalnummer sortiert). null/undefined = kein Stand.
+  function zuepPruefen(z) {
+    if (z === null || z === undefined) return null;
+    if (typeof z !== "object" || Array.isArray(z)) throw new Error("Tresor: Der ZÜP-Stand ist kein Objekt.");
+    if (!isoTagGueltig(z.stand)) throw new Error("Tresor: Der ZÜP-Stand hat kein gültiges Datum (JJJJ-MM-TT).");
+    var roh = z.personen;
+    if (!roh || typeof roh !== "object" || Array.isArray(roh)) throw new Error("Tresor: Im ZÜP-Stand fehlen die Personen.");
+    var personen = {};
+    Object.keys(roh).sort().forEach(function (pn) {
+      var e = roh[pn];
+      var wo = "Tresor: ZÜP-Stand, Personalnummer " + JSON.stringify(String(pn).slice(0, 30)) + ": ";
+      if (!PN_MUSTER.test(pn) || pn === "__proto__") throw new Error(wo + "ungültige Personalnummer.");
+      if (!e || typeof e !== "object" || Array.isArray(e)) throw new Error(wo + "kein Objekt.");
+      Object.keys(e).forEach(function (k) {
+        if (/pass/i.test(k)) throw new Error("Sicherheitsstopp: Das Feld \"" + k + "\" darf nicht in den Tresor.");
+      });
+      var tag = function (w, text) {
+        if (w === null || w === undefined || w === "") return null;
+        if (!isoTagGueltig(w)) throw new Error(wo + text + " ist kein gültiges Datum (JJJJ-MM-TT).");
+        return w;
+      };
+      var bestanden = e.schulung_bestanden;
+      if (bestanden === null || bestanden === undefined) bestanden = false;
+      if (typeof bestanden !== "boolean") throw new Error(wo + "\"Schulung bestanden\" muss ja/nein (true/false) sein.");
+      personen[pn] = {
+        zuep_bis: tag(e.zuep_bis, "ZÜP bis"),
+        schulung_bis: tag(e.schulung_bis, "Schulung bis"),
+        schulung_bestanden: bestanden
+      };
+    });
+    return {
+      stand: z.stand,
+      dateiname: z.dateiname == null ? "" : String(z.dateiname).slice(0, 200),
+      personen: personen
+    };
+  }
+
   // Baut den Klartext aus Profilen (z. B. aus stammProfileLesen), gemerkten
   // Dispo-Schreibweisen und einer Quellenangabe. Nur Whitelist-Felder.
   // verboten (optional): Liste/Set der Excel-Passwoerter; gleicht ein Profilwert
   // einem davon, bricht der Aufbau ab (nichts davon darf in den Tresor).
   // minijob (optional): Minijob-Stand; wer den Tresor neu speichert, MUSS den
   // vorhandenen Stand hier durchreichen, sonst ist er danach weg.
-  function inhaltBauen(profile, zuordnung, quelle, verboten, minijob) {
+  // zuep (optional): ZUEP-/Schulungsstand; wer den Tresor neu speichert, MUSS den
+  // vorhandenen Stand hier genauso wie minijob durchreichen, sonst ist er danach weg.
+  // Personen ohne Profil fallen dabei weg (Datenminimierung wie bei zuordnung).
+  function inhaltBauen(profile, zuordnung, quelle, verboten, minijob, zuep) {
     if (!Array.isArray(profile)) throw new Error("Tresor: Profile fehlen.");
     var gesehen = {};
     var liste = profile.map(function (p, i) {
@@ -349,6 +398,12 @@
       });
     }
     var q = quelle && typeof quelle === "object" ? quelle : {};
+    var zp = zuepPruefen(zuep);
+    if (zp) {
+      var nurMitProfil = {};
+      Object.keys(zp.personen).forEach(function (pn) { if (gesehen[pn] === true) nurMitProfil[pn] = zp.personen[pn]; });
+      zp.personen = nurMitProfil;
+    }
     return {
       v: VERSION,
       profile: liste,
@@ -358,7 +413,8 @@
         zeilen: Number.isInteger(q.zeilen) ? q.zeilen : liste.length,
         eingelesen_am: typeof q.eingelesen_am === "string" ? q.eingelesen_am : ""
       },
-      minijob: minijobPruefen(minijob)
+      minijob: minijobPruefen(minijob),
+      zuep: zp
     };
   }
 
@@ -368,8 +424,8 @@
     if (obj.v !== VERSION) {
       throw new Error("Tresor-Inhalt v" + obj.v + " wird von dieser App-Version nicht gelesen – bitte die Seite neu laden (Strg+F5).");
     }
-    // minijob wird durchgereicht: Laden, Passwortwechsel und Gegenprobe behalten den Minijob-Stand
-    return inhaltBauen(obj.profile, obj.zuordnung, obj.quelle, undefined, obj.minijob);
+    // minijob und zuep werden durchgereicht: Laden, Passwortwechsel und Gegenprobe behalten beide Staende
+    return inhaltBauen(obj.profile, obj.zuordnung, obj.quelle, undefined, obj.minijob, obj.zuep);
   }
 
   // ======================= Tresor v2 (seit 26.11.2026, Vertretung) =======================
@@ -754,6 +810,7 @@
     SALZ_BYTES: SALZ_BYTES,
     PROFIL_FELDER: PROFIL_FELDER.slice(),
     MINIJOB_FELDER: MINIJOB_FELDER.slice(),
+    ZUEP_FELDER: ZUEP_FELDER.slice(),
     FEHLER_PASSWORT: FEHLER_PASSWORT,
     b64: b64,
     vonB64: vonB64,
@@ -768,6 +825,7 @@
     huelleDekodieren: huelleDekodieren,
     inhaltBauen: inhaltBauen,
     inhaltPruefen: inhaltPruefen,
-    minijobPruefen: minijobPruefen
+    minijobPruefen: minijobPruefen,
+    zuepPruefen: zuepPruefen
   };
 });

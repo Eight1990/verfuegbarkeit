@@ -160,6 +160,151 @@ async function fedexTest() {
   console.log("dispo-export (FedEx-Datei): alle Pruefungen bestanden");
 }
 
+/*
+ * Teil 1b: Farbige Namenszellen (Feld farbe) in der FedEx-Datei. Vergleich mit der Sicherung
+ * dispo-export_backup_20261201.js (Stand vor der Farbe): ohne farbe muss alles gleich bleiben.
+ */
+// Die Sicherung gibt es nur lokal (nicht im Repo). Fest hinterlegt: SHA-256 der Ausgabe VOR der Farbe
+// (berechnet am 2026-12-01 mit dispo-export_backup_20261201.js, farbPlan(false), kw 43).
+const ALT = (() => { try { return require("../dispo-export_backup_20261201.js"); } catch (_) { return null; } })();
+const ALT_SHA = {
+  mini: { sheet: "8418425a2da1f95be63fa4850fcb66c5a3dd0491bc750a3dade0cf683e720a10", stile: "a4ef2bdeef746b96a6ca0ef6e88eb8cd3f546b9e640c0bc45bd928c77b985f2a" },
+  farb: { sheet: "8418425a2da1f95be63fa4850fcb66c5a3dd0491bc750a3dade0cf683e720a10", stile: "7feed8a273354611130df7af947058d39bdb1ac984f044f5ec152d87447250e4" }
+};
+const sha = (s) => require("crypto").createHash("sha256").update(s, "utf8").digest("hex");
+const ohneFarbe = (plan) => ({ tage: plan.tage, eintraege: plan.eintraege.map((e) => { const k = Object.assign({}, e); delete k.farbe; return k; }) });
+const ARGB = { gruen: "FFC6EFCE", gelb: "FFFFEB9C", rot: "FFFFC7CE" };
+
+function farbPlan(mitFarbe) {
+  const plan = { tage, eintraege: [] };
+  const f = (farbe) => (mitFarbe ? farbe : undefined);
+  tage.forEach((d, i) => {
+    plan.eintraege.push({ datum: d, art: "AM", nr: 1, name: i === 1 ? "" : "Erfunden Frueh " + i, beginn: "05:30", ende: "08:30",
+      farbe: f(i === 0 || i === 3 ? "gruen" : i === 1 ? "rot" : null) }); // Di: farbe ohne Name -> nie faerben
+    plan.eintraege.push({ datum: d, art: "AM", nr: 2, name: "Erfunden Zwei " + i, beginn: "05:30", ende: "08:30",
+      farbe: f(i === 0 || i === 4 ? "gelb" : i === 2 ? "blau" : undefined) }); // "blau" ist ungueltig -> keine Farbe
+    plan.eintraege.push({ datum: d, art: "PM", nr: 1, name: "Erfunden Spaet " + i, beginn: "18:30", ende: "22:30",
+      farbe: f(i === 2 || i === 4 ? "rot" : null) });
+  });
+  return plan;
+}
+
+// Mini-Vorlage, deren Namensstil (s=1) eigene Schrift, eigenen Rahmen und eine Ausrichtung hat
+async function farbVorlage() {
+  const z = await JSZip.loadAsync(await miniVorlage());
+  let st = await z.file("xl/styles.xml").async("string");
+  st = st.replace('<fonts count="1"><font><sz val="10"/><name val="Arial"/></font></fonts>',
+    '<fonts count="2"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font></fonts>')
+    .replace('<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>',
+      '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>' +
+      '<border><left style="thin"><color indexed="64"/></left><right/><top/><bottom/><diagonal/></border></borders>')
+    .replace('<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="1"/>',
+      '<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left"/></xf>');
+  z.file("xl/styles.xml", st);
+  return z.generateAsync({ type: "uint8array" });
+}
+
+async function teile(bytes) {
+  const z = await JSZip.loadAsync(bytes);
+  return { z, sheet: await z.file("xl/worksheets/sheet1.xml").async("string"), stile: await z.file("xl/styles.xml").async("string") };
+}
+
+async function farbTest() {
+  for (const vorlageFn of [miniVorlage, farbVorlage]) {
+    const v = await vorlageFn();
+    // ohne farbe: identisch zur Sicherung (sheet1.xml und styles.xml)
+    const ohne = await D.fedexDatei(JSZip, v, farbPlan(false), { kw: 43 });
+    const neuOhne = await teile(ohne.bytes);
+    const soll = ALT_SHA[vorlageFn === farbVorlage ? "farb" : "mini"];
+    assert.strictEqual(sha(neuOhne.sheet), soll.sheet, "ohne farbe: sheet1.xml wie bisher (Pruefsumme)");
+    assert.strictEqual(sha(neuOhne.stile), soll.stile, "ohne farbe: styles.xml wie bisher (Pruefsumme)");
+    if (ALT) {   // lokal zusaetzlich direkt gegen die Sicherung
+      const alt = await teile((await ALT.fedexDatei(JSZip, v, farbPlan(false), { kw: 43 })).bytes);
+      assert.strictEqual(neuOhne.sheet, alt.sheet, "ohne farbe: sheet1.xml wie Sicherung");
+      assert.strictEqual(neuOhne.stile, alt.stile, "ohne farbe: styles.xml wie Sicherung");
+    }
+    assert.deepStrictEqual(ohne.gefaerbt, { gruen: 0, gelb: 0, rot: 0 });
+    // farbe nur null / ungueltig / ohne Name: ebenfalls identisch
+    const nurLeer = farbPlan(false);
+    nurLeer.eintraege.forEach((e) => { e.farbe = null; });
+    nurLeer.eintraege[1].farbe = "blau";                       // ungueltig
+    nurLeer.eintraege.push({ datum: tage[1], art: "PM", nr: 2, name: "", farbe: "gruen" }); // leerer Platz
+    const altLeer = await teile((await D.fedexDatei(JSZip, v, ohneFarbe(nurLeer), { kw: 43 })).bytes);
+    const neuLeer = await teile((await D.fedexDatei(JSZip, v, nurLeer, { kw: 43 })).bytes);
+    assert.strictEqual(neuLeer.sheet, altLeer.sheet, "null/ungueltig/leer: sheet1.xml wie bisher");
+    assert.strictEqual(neuLeer.stile, altLeer.stile, "null/ungueltig/leer: styles.xml wie bisher");
+
+    // mit farbe
+    const r = await D.fedexDatei(JSZip, v, farbPlan(true), { kw: 43 });
+    assert.deepStrictEqual(r.gefaerbt, { gruen: 2, gelb: 2, rot: 2 }, "Zaehlung gefaerbt");
+    assert.strictEqual(r.belegt, ohne.belegt);
+    const t = await teile(r.bytes);
+    const fillsAbschnitt = /<fills count="(\d+)">([\s\S]*?)<\/fills>/.exec(t.stile);
+    const fills = fillsAbschnitt[2].match(/<fill>[\s\S]*?<\/fill>/g);
+    assert.strictEqual(+fillsAbschnitt[1], fills.length, "fills-count stimmt");
+    assert.strictEqual(fills.length, 5, "2 Pflicht-Fuellungen + 3 Farben");
+    assert.strictEqual(fills[0], '<fill><patternFill patternType="none"/></fill>', "fill 0 unveraendert");
+    assert.strictEqual(fills[1], '<fill><patternFill patternType="gray125"/></fill>', "fill 1 unveraendert");
+    const xfs = t.stile.slice(t.stile.indexOf("<cellXfs"), t.stile.indexOf("</cellXfs>")).match(/<xf\b[^>]*?(?:\/>|>[\s\S]*?<\/xf>)/g);
+    assert.strictEqual(+/<cellXfs[^>]*count="(\d+)"/.exec(t.stile)[1], xfs.length, "cellXfs-count stimmt");
+    const xfsOhne = neuOhne.stile.slice(neuOhne.stile.indexOf("<cellXfs"), neuOhne.stile.indexOf("</cellXfs>"))
+      .match(/<xf\b[^>]*?(?:\/>|>[\s\S]*?<\/xf>)/g);
+    assert.strictEqual(xfs.length, xfsOhne.length + 3, "je (Stil, Farbe) genau ein Klon");
+    assert.deepStrictEqual(xfs.slice(0, xfsOhne.length), xfsOhne, "bestehende Zellstile unveraendert");
+
+    const zelle = (ref) => new RegExp('<c r="' + ref + '"[^>]*?(?:/>|>[\\s\\S]*?</c>)').exec(t.sheet);
+    const zelleOhne = (ref) => new RegExp('<c r="' + ref + '"[^>]*?(?:/>|>[\\s\\S]*?</c>)').exec(neuOhne.sheet);
+    const stilNr = (m) => +/ s="(\d+)"/.exec(m[0])[1];
+    const attrV = (x, n) => (new RegExp("\\b" + n + '="([^"]*)"').exec(x) || [])[1];
+    const farbeVon = (ref) => {
+      const x = xfs[stilNr(zelle(ref))];
+      if (attrV(x, "applyFill") !== "1") return null;
+      const fl = fills[+attrV(x, "fillId")];
+      const m = /patternType="solid"><fgColor rgb="([0-9A-F]{8})"/.exec(fl);
+      return m ? m[1] : null;
+    };
+    // links Mo-Mi (Spalte B), rechts Do-Fr (Spalte K)
+    const erwartet = { B5: "gruen", B6: "gelb", B25: "rot", K5: "gruen", K15: "gelb", K16: "rot" };
+    Object.keys(erwartet).forEach((ref) => {
+      assert.strictEqual(farbeVon(ref), ARGB[erwartet[ref]], ref + " in " + erwartet[ref]);
+      const orig = xfs[stilNr(zelleOhne(ref))], klon = xfs[stilNr(zelle(ref))];
+      ["fontId", "borderId", "numFmtId"].forEach((a) => assert.strictEqual(attrV(klon, a), attrV(orig, a), ref + " behaelt " + a));
+      assert.strictEqual(klon.replace(/ fillId="\d+"/, "").replace(/ applyFill="1"/, ""),
+        orig.replace(/ fillId="\d+"/, "").replace(/ applyFill="1"/, ""), ref + ": nur die Fuellung geaendert");
+      // Text bleibt gleich
+      assert.strictEqual(zelle(ref)[0].replace(/ s="\d+"/, ""), zelleOhne(ref)[0].replace(/ s="\d+"/, ""), ref + " Text gleich");
+    });
+    if (vorlageFn === farbVorlage) {
+      assert.strictEqual(attrV(xfs[stilNr(zelle("B5"))], "fontId"), "1", "eigene Schrift der Vorlage erhalten");
+      assert.strictEqual(attrV(xfs[stilNr(zelle("B5"))], "borderId"), "1", "eigener Rahmen der Vorlage erhalten");
+      assert.ok(/<alignment horizontal="left"\/>/.test(xfs[stilNr(zelle("B5"))]), "Ausrichtung erhalten");
+    }
+    // nicht gefaerbt: leerer Platz (Di AM 1 -> B14), ungueltige Farbe (Mi AM 2 -> B24), ohne farbe (Di AM 2 -> B15)
+    // und alle uebrigen Zellen: gleicher Stil wie ohne farbe
+    const refs = (x) => x.match(/<c r="[A-Z]+\d+"/g).map((s) => s.slice(6, -1));
+    assert.deepStrictEqual(refs(t.sheet), refs(neuOhne.sheet), "gleiche Zellen");
+    refs(t.sheet).forEach((ref) => {
+      if (erwartet[ref]) return;
+      assert.strictEqual(zelle(ref)[0], zelleOhne(ref)[0], ref + " unveraendert");
+    });
+    assert.ok(!/<t[^>]*>/.test(zelle("B14")[0]), "B14 ist leer");
+    assert.strictEqual(farbeVon("B14"), null, "leerer Platz nie gefaerbt");
+    assert.strictEqual(farbeVon("B24"), null, "ungueltige Farbe ignoriert");
+    assert.strictEqual(farbeVon("B15"), null);
+
+    // Dispo-Datei (.xlsm): farbe aendert nichts (lokal zusaetzlich gegen die Sicherung)
+    const dNeu = await JSZip.loadAsync((await D.fuelleVorlage(JSZip, v, farbPlan(true))).bytes);
+    const dAlt = await JSZip.loadAsync((await (ALT || D).fuelleVorlage(JSZip, v, farbPlan(false))).bytes);
+    const namen = Object.keys(dAlt.files).filter((n) => !dAlt.files[n].dir).sort();
+    assert.deepStrictEqual(Object.keys(dNeu.files).filter((n) => !dNeu.files[n].dir).sort(), namen);
+    for (const n of namen) {
+      const x = Buffer.from(await dAlt.file(n).async("uint8array")), y = Buffer.from(await dNeu.file(n).async("uint8array"));
+      assert.ok(x.equals(y), ".xlsm: " + n + " durch farbe veraendert");
+    }
+  }
+  console.log("dispo-export (Farben): alle Pruefungen bestanden");
+}
+
 const vorlagePfad = path.join(__dirname, "..", "Testdaten", "Dispo_Aktuell_Neues_Format.xlsm");
 const vorlage = fs.existsSync(vorlagePfad) ? fs.readFileSync(vorlagePfad) : null;
 
@@ -177,8 +322,10 @@ tage.forEach((d, i) => {
 });
 eintraege.push({ datum: tage[0], art: "AM", nr: 15, name: "Zu viel" });
 
-(async () => {
+module.exports = { miniVorlage, farbVorlage, farbPlan };
+if (require.main === module) (async () => {
   await fedexTest();
+  await farbTest();
   if (!vorlage) {
     console.log("Echte Vorlage nicht vorhanden - Teil 2 (Dispo-Datei mit echter Vorlage) uebersprungen.");
     return;

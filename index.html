@@ -920,6 +920,9 @@
            aus der Lohnabrechnung gespeichert: Ein- und Austrittsdatum, das bereits abgerechnete Entgelt, die abgerechneten
            Stunden und das Minijob-Kennzeichen. Sie dienen nur dazu, dass die Einsatzplanung die Minijob-Verdienstgrenze
            nicht überschreitet, und liegen in der Datenbank der App ebenfalls ausschließlich verschlüsselt vor.</p>
+        <p>Für den Einsatz am Flughafen wird außerdem gespeichert, bis wann Ihre Zuverlässigkeitsüberprüfung (ZÜP) und
+           Ihre Luftsicherheitsschulung (11.2.3.9) gültig sind. Gespeichert werden nur diese Gültigkeitsdaten, keine
+           Inhalte der Überprüfung. Auch sie liegen in der Datenbank der App ausschließlich verschlüsselt vor.</p>
         <p>Die Stammliste selbst ist eine interne Arbeitsliste der Einsatzplanung. Sie liegt zusätzlich auf Rechnern
            der Einsatzplanung in unserem Büro und enthält dort auch das Startpasswort, das Sie von uns bekommen.
            Nach der ersten Anmeldung legen Sie ein eigenes Passwort fest, das nur Sie kennen.</p>
@@ -927,7 +930,8 @@
         <h3>Woher die Daten stammen</h3>
         <p>Verfügbarkeiten, gewünschte Höchstzahl und eine Fahrgemeinschaft stammen von Ihnen selbst.
            Name, Personalnummer, Beschäftigungskategorie und Einsatzzeitraum stammen aus unserer Personalverwaltung,
-           die Angaben zur Minijob-Verdienstgrenze aus Ihren Lohnabrechnungen bei uns.</p>
+           die Angaben zur Minijob-Verdienstgrenze aus Ihren Lohnabrechnungen bei uns, die Gültigkeitsdaten zu ZÜP und
+           Schulung aus unserer internen Nachweisliste.</p>
 
         <h3>Fahrgemeinschaft</h3>
         <p>Eine Fahrgemeinschaft wird nur eingetragen, wenn Sie sich das selbst wünschen. Die Planung versucht dann,
@@ -972,7 +976,9 @@
            In der App sehen andere Mitarbeitende Ihre Angaben nicht.</p>
         <p>Unser Kunde FedEx, bei dem Sie im Rahmen der Arbeitnehmerüberlassung eingesetzt werden, erhält von uns den
            Einsatzplan mit Ihrem Namen, also die Angabe, an welchen Tagen und in welchen Schichten Sie dort arbeiten.
-           Verfügbarkeiten, Lohnangaben und Passwörter erhält FedEx nicht.</p>
+           Im Einsatzplan ist Ihr Name farbig hinterlegt: grün, wenn ZÜP und Schulung für die Planwoche gültig sind,
+           gelb, wenn nur die ZÜP gültig ist, rot, wenn keine gültige ZÜP vorliegt. Die Gültigkeitsdaten selbst erhält
+           FedEx dabei nicht. Verfügbarkeiten, Lohnangaben und Passwörter erhält FedEx nicht.</p>
         <p>Die Daten liegen bei Supabase (Datenbank, Region Frankfurt, EU) auf Grundlage eines
            Auftragsverarbeitungsvertrags nach Art. 28 DSGVO. Vertragspartner ist die Supabase Pte. Ltd.;
            Supabase setzt Unterauftragnehmer ein (aktuelle Liste: supabase.com/legal/customer-resources/subprocessor-list).
@@ -3298,8 +3304,9 @@ async function tresorModul() {
   if (!window.Tresor) throw new Error("tresor.js konnte nicht geladen werden.");
   // Eine aeltere tresor.js aus dem Browser-Cache kennt den Minijob-Stand bzw. den Einsatzzeitraum (Teil 5)
   // nicht und liesse beides beim Speichern still weg (die Gegenprobe fiele dann nicht auf).
-  // Seit 26.11.2026 muss sie auch Tresor v2 (Vertretung) kennen.
+  // Seit 26.11.2026 muss sie auch Tresor v2 (Vertretung) kennen, seit 01.12.2026 den ZUEP-Abschnitt.
   if (typeof window.Tresor.minijobPruefen !== "function" || typeof window.Tresor.entschluesseln2 !== "function" ||
+      typeof window.Tresor.zuepPruefen !== "function" ||
       !Array.isArray(window.Tresor.PROFIL_FELDER) || window.Tresor.PROFIL_FELDER.indexOf("einsatz_bis") < 0) {
     throw new Error("tresor.js ist veraltet (Browser-Cache). Bitte die Seite neu laden (Strg+F5).");
   }
@@ -3697,7 +3704,7 @@ async function zuordnungSpeichern(delta) {
   const T = await tresorModul();
   // bauen() liest tresor.inhalt bei jedem Aufruf neu: nach einem Konflikt kommen auch Minijob-Stand und Profile frisch mit
   const bauen = () => T.inhaltBauen(tresor.inhalt.profile, Object.assign({}, tresor.inhalt.zuordnung, delta), tresor.inhalt.quelle,
-    null, tresor.inhalt.minijob);
+    null, tresor.inhalt.minijob, tresor.inhalt.zuep || null);
   try {
     await tresorSchreiben(bauen());
   } catch (e) {
@@ -3737,6 +3744,11 @@ async function zuordnungAltMigrieren() {
 function tresorMinijob() {
   return tresor.zustand === "offen" && tresor.inhalt ? tresor.inhalt.minijob || null : null;
 }
+// ZUEP-Stand (Abschnitt "zuep" im Tresor, seit 01.12.2026): wie der Minijob-Stand reicht JEDE Speicherstelle
+// ihn durch (inhaltBauen, 6. Argument), sonst waere er nach dem Speichern weg.
+function tresorZuep() {
+  return tresor.zustand === "offen" && tresor.inhalt ? tresor.inhalt.zuep || null : null;
+}
 
 /* =====================================================================
    ADMIN-OBERFLAECHE: Navigation, Startseite, Tresor-Karten, "Einstellungen" (frueher "Mehr")
@@ -3748,19 +3760,19 @@ function tresorMinijob() {
    adminZeichnen setzen, weil adminZeichnen sie zuerst loescht.
 ===================================================================== */
 const WOCHEN_ANSICHTEN = new Set(["start", "woche", "zeiten", "export", "boerse"]);
-const MEHR_ANSICHTEN = new Set(["zeiten", "vorlage", "dispo", "export", "tresor", "push", "vertretung", "fedexmail"]);
+const MEHR_ANSICHTEN = new Set(["zeiten", "vorlage", "dispo", "export", "tresor", "push", "vertretung", "fedexmail", "zuep"]);
 const ANSICHT_TITEL = {
   woche: "Wochenplanung", mitarbeiter: "Mitarbeiter", mehr: "Einstellungen", zeiten: "Zeiten und Frist",
   vorlage: "Dispo-Vorlage", dispo: "Fertige Dispo einlesen", export: "Verfügbarkeiten exportieren", tresor: "Tresor",
   nachfrist: "Abgabe für eine Person: öffnen oder selbst eintragen", boerse: "Schichtbörse", push: "Benachrichtigungen (Push)", vertretung: "Vertretung",
-  fedexmail: "FedEx-Mail"
+  fedexmail: "FedEx-Mail", zuep: "ZÜP-Liste"
 };
 // Funktionsdeklarationen sind gehoisted, deshalb darf die Zuordnung hier oben stehen.
 const ADMIN_ANSICHTEN = {
   start: adminStart, woche: adminWoche, mitarbeiter: adminMitarbeiter, mehr: adminMehr,
   zeiten: adminZeiten, vorlage: adminVorlage, dispo: adminPlanung, export: adminExport, tresor: adminTresor,
   nachfrist: adminNachfrist, boerse: adminBoerse, push: adminPush, vertretung: adminVertretung,
-  fedexmail: adminFedexMail
+  fedexmail: adminFedexMail, zuep: adminZuep
 };
 
 function adminAnsicht(id) {
@@ -4317,6 +4329,8 @@ function adminMehr(ziel) {
   ziel.appendChild(startKnopf("Verfügbarkeiten exportieren (CSV)", "Für Excel oder eine eigene Auswertung", () => adminAnsicht("export")).knopf);
   ziel.appendChild(startKnopf("Benachrichtigungen (Push)", admin.pushStatus ? "Push an bei " + admin.pushStatus.size + " · Erinnerungszeiten · Test-Push" : "Erinnerungszeiten · Test-Push an mein Gerät", () => adminAnsicht("push")).knopf);
   ziel.appendChild(startKnopf("FedEx-Mail", "Empfänger für den Mail-Entwurf mit der FedEx-Datei", () => adminAnsicht("fedexmail")).knopf);
+  const zz = tresorZuep();
+  ziel.appendChild(startKnopf("ZÜP-Liste", (zz ? "Stand " + deDatum(zz.stand) + " · " : "") + "Farben grün/gelb/rot in der FedEx-Datei", () => adminAnsicht("zuep")).knopf);
   ziel.appendChild(startKnopf("Tresor", tresorKurz() + (tresor.zustand === "offen" ? (istVertretung() ? " · Gerät vergessen" : " · Passwort ändern, Gerät vergessen") : ""), () => adminAnsicht("tresor")).knopf);
   if (!istVertretung()) ziel.appendChild(startKnopf("Vertretung", "Konto für deine Vertretung anlegen, freigeben, sperren", () => adminAnsicht("vertretung")).knopf);
   if (!st) adminStatusLaden().then(() => { if (admin.ansicht === "mehr") adminZeichnen(); }).catch(() => { /* Infos bleiben allgemein */ });
@@ -4768,6 +4782,149 @@ async function fedexMailEntwurf(kw, dateiname, empfaengerPromise, art, text) {
   }
 }
 
+/* ---------- ZUEP-Liste: Farben in der FedEx-Datei (Kundenwunsch, Entscheidung Max 2026-12-01) ----------
+   Quelle bleibt die Excel des Disponenten (FedEx_ZÜP.xlsx, Blatt "Zeit ist Geld"). Der Browser merkt sich nur
+   einen Zeiger auf die Datei (File System Access, in IndexedDB NUR auf diesem Geraet, nie auf dem Server).
+   Beim FedEx-Knopf liest die App die Datei (zuep.js liest nur Name, ZUEP, Schulung) und legt den Status
+   verschluesselt im Tresor ab (Abschnitt "zuep"). Nichts davon blockiert den Export: Ist die Datei nicht
+   lesbar, gilt der letzte Stand aus dem Tresor; gibt es keinen, kommt die Datei ohne Farben.
+   Farben: gruen = ZUEP und Schulung gueltig, gelb = nur ZUEP, rot = keine gueltige ZUEP; gueltig = bis
+   mindestens zum letzten Tag der Planwoche. Schulung ohne ZUEP = Datenfehler (rot + Hinweis). */
+const ZUEP_DB = "zig_zuep_v1", ZUEP_STORE = "zeiger", ZUEP_SCHLUESSEL = "liste", ZUEP_BLATT = "zeit ist geld";
+let zuepAblageFehler = null;   // letzter Fehler beim Speichern im Tresor nach einem FedEx-Download
+function zuepVerknuepfbar() { return typeof window.showOpenFilePicker === "function" && typeof indexedDB !== "undefined"; }
+function zuepDbOeffnen() {
+  return new Promise((ok, fehler) => {
+    const r = indexedDB.open(ZUEP_DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(ZUEP_STORE);
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => fehler(r.error);
+  });
+}
+async function zuepZeigerLesen() {
+  try {
+    const db = await zuepDbOeffnen();
+    return await new Promise((ok, fehler) => {
+      const q = db.transaction(ZUEP_STORE, "readonly").objectStore(ZUEP_STORE).get(ZUEP_SCHLUESSEL);
+      q.onsuccess = () => ok(q.result || null);
+      q.onerror = () => fehler(q.error);
+    });
+  } catch (_) { return null; }   // privates Fenster, gesperrter Speicher: dann eben ohne Datei
+}
+async function zuepZeigerSchreiben(zeiger) {
+  const db = await zuepDbOeffnen();
+  await new Promise((ok, fehler) => {
+    const tx = db.transaction(ZUEP_STORE, "readwrite");
+    if (zeiger) tx.objectStore(ZUEP_STORE).put(zeiger, ZUEP_SCHLUESSEL);
+    else tx.objectStore(ZUEP_STORE).delete(ZUEP_SCHLUESSEL);
+    tx.oncomplete = () => ok();
+    tx.onerror = () => fehler(tx.error);
+  });
+}
+async function zuepModul() {
+  await skriptLaden("zuep.js");
+  if (!window.Zuep || typeof window.Zuep.zuordnen !== "function" || typeof window.Zuep.farbe !== "function") {
+    throw new Error("zuep.js konnte nicht geladen werden. Bitte die Seite neu laden (Strg+F5).");
+  }
+  return window.Zuep;
+}
+// Lesen erlauben: mit Klick (mitKlick) darf Chrome nachfragen, sonst nur pruefen.
+async function zuepErlaubnis(zeiger, mitKlick) {
+  if (!zeiger || typeof zeiger.queryPermission !== "function") return "fehlt";
+  let p = await zeiger.queryPermission({ mode: "read" });
+  if (p === "prompt" && mitKlick) p = await zeiger.requestPermission({ mode: "read" });
+  return p;
+}
+// Datei -> { personen, gefunden, nichtGefunden, mehrdeutig, zeilen, dateiname, stand }. Braucht offenen Tresor (Namen).
+async function zuepDateiAuswerten(datei) {
+  if (tresor.zustand !== "offen") throw new Error("Für die ZÜP-Liste muss der Tresor offen sein (Namen).");
+  const Z = await zuepModul();
+  await sheetJsLaden();
+  const puffer = await dateiBytes(datei);
+  const mappe = XLSX.read(puffer, { type: "array" });
+  const blattName = mappe.SheetNames.find((n) => String(n).trim().toLowerCase() === ZUEP_BLATT);
+  if (!blattName) throw new Error("In der ZÜP-Liste fehlt das Blatt „Zeit ist Geld“.");
+  const zeilen = XLSX.utils.sheet_to_json(mappe.Sheets[blattName], { header: 1, raw: true, defval: null });
+  const t = Z.tabelleLesen(zeilen);
+  const profile = Object.keys(stammProfile).map((pn) => ({ personalnummer: pn, name: stammProfile[pn].name }));
+  const z = Z.zuordnen(t.eintraege, profile);
+  return { personen: z.personen, gefunden: z.gefunden, nichtGefunden: z.nichtGefunden, mehrdeutig: z.mehrdeutig,
+    zeilen: t.zeilen, dateiname: String(datei.name || "").slice(0, 200), stand: alsIso(new Date()) };
+}
+// Stand verschluesselt im Tresor ablegen. Geschrieben wird nur bei Aenderung (oder alle 7 Tage fuer das Datum),
+// damit nicht jeder Download einen neuen Tresor-Stand erzeugt. Rueckgabe true = geschrieben.
+async function zuepImTresorAblegen(e) {
+  if (tresor.zustand !== "offen" || !tresor.inhalt) throw new Error("Der Tresor ist nicht offen.");
+  const T = await tresorModul();
+  const neu = T.zuepPruefen({ stand: e.stand, dateiname: e.dateiname, personen: e.personen });
+  const alt = tresor.inhalt.zuep;
+  const sieben = alsIso(new Date(Date.now() - 7 * 86400000));
+  if (alt && JSON.stringify(alt.personen) === JSON.stringify(neu.personen) && alt.dateiname === neu.dateiname && alt.stand >= sieben) return false;
+  const bauen = () => T.inhaltBauen(tresor.inhalt.profile, tresor.inhalt.zuordnung, tresor.inhalt.quelle, null, tresor.inhalt.minijob, neu);
+  try {
+    await tresorSchreiben(bauen());
+  } catch (x) {
+    if (String(x.message) !== TRESOR_KONFLIKT) throw x;
+    await tresorAktualisieren();
+    if (tresor.zustand !== "offen") throw new Error("Der Tresor wurde auf einem anderen Gerät mit neuem Passwort gespeichert.");
+    await tresorSchreiben(bauen());
+  }
+  return true;
+}
+// Fuer den FedEx-Knopf. Blockiert nie. Rueckgabe { personen|null, quelle: "datei"|"tresor"|"keine", stand, hinweise[] }.
+// Als ERSTES im Klick aufrufen (Chrome erlaubt die Nachfrage nur kurz nach dem Klick).
+async function zuepFuerExport() {
+  const hinweise = [];
+  if (zuepVerknuepfbar()) {
+    const zeiger = await zuepZeigerLesen();
+    if (zeiger) {
+      try {
+        const p = await zuepErlaubnis(zeiger, true);
+        if (p === "granted") {
+          const e = await zuepDateiAuswerten(await zeiger.getFile());
+          // Im Hintergrund speichern: der Download wartet nie auf Supabase. Ein Fehler steht danach unter Einstellungen › ZÜP-Liste.
+          zuepAblageFehler = null;
+          zuepImTresorAblegen(e).catch((x) => { zuepAblageFehler = String((x && x.message) || x); });
+          return { personen: e.personen, quelle: "datei", stand: e.stand, hinweise: hinweise };
+        }
+        hinweise.push("Chrome hat das Lesen der ZÜP-Liste nicht erlaubt.");
+      } catch (x) {
+        hinweise.push("ZÜP-Liste nicht lesbar (" + String((x && x.message) || x) + ").");
+      }
+    }
+  }
+  const t = tresorZuep();
+  if (t) return { personen: t.personen, quelle: "tresor", stand: t.stand, hinweise: hinweise };
+  if (!hinweise.length) hinweise.push(zuepVerknuepfbar() ? "Keine ZÜP-Liste verknüpft (Einstellungen › ZÜP-Liste)." : "ZÜP-Farben gibt es nur in Chrome oder Edge am PC.");
+  return { personen: null, quelle: "keine", stand: null, hinweise: hinweise };
+}
+// Setzt e.farbe an den Eintraegen (pnVon(e) = Personalnummer oder leer) und liefert den Meldungstext.
+async function zuepFarbenSetzen(eintraege, pnVon, tage, zs) {
+  if (!zs || !zs.personen) return zs && zs.hinweise.length ? " Ohne ZÜP-Farben: " + zs.hinweise.join(" ") : "";
+  const Z = await zuepModul();
+  const stichtag = tage.slice().sort()[tage.length - 1];
+  const zahl = { gruen: 0, gelb: 0, rot: 0 }, ohne = new Set(), fehler = new Set(), gezaehlt = new Set();
+  eintraege.forEach((e) => {
+    const pn = pnVon(e);
+    if (!pn) return;
+    const p = zs.personen[pn];
+    e.farbe = Z.farbe(p, stichtag) || null;
+    if (gezaehlt.has(pn)) return;
+    gezaehlt.add(pn);
+    if (!e.farbe) { ohne.add(pn); return; }
+    zahl[e.farbe]++;
+    // Datenfehler nur, wenn gar kein ZUEP-Datum da ist (abgelaufene ZUEP bei laufender Schulung ist normal: einfach rot)
+    if (Z.datenfehler(p, stichtag) && !p.zuep_bis) fehler.add(pn);
+  });
+  const namen = (s) => Array.from(s).map((pn) => (stammProfile[pn] && stammProfile[pn].name) || "Nr. " + pn).slice(0, 8).join(", ") + (s.size > 8 ? " …" : "");
+  let text = " ZÜP-Farben (Personen): " + zahl.gruen + " grün, " + zahl.gelb + " gelb, " + zahl.rot + " rot";
+  text += zs.quelle === "tresor" ? " – nach dem Stand im Tresor vom " + deDatum(zs.stand) + "." : ".";
+  if (ohne.size) text += " Ohne Farbe, weil nicht in der ZÜP-Liste gefunden: " + namen(ohne) + ".";
+  if (fehler.size) text += " Schulung eingetragen, aber kein ZÜP-Datum (Datenfehler, rot): " + namen(fehler) + " – bitte ZÜP-Liste prüfen.";
+  if (zs.hinweise.length) text += " " + zs.hinweise.join(" ");
+  return text;
+}
+
 // FedEx-Datei aus der VEROEFFENTLICHTEN Planung (mit Boersen-Aenderungen). Freie Schichten bleiben
 // als leere Zeile mit Uhrzeit stehen. Max sendet die Datei selbst (Regel 8).
 async function boerseFedexDatei(knopf, d) {
@@ -4789,6 +4946,8 @@ async function boerseFedexDatei(knopf, d) {
     return;
   }
   knopf.disabled = true;
+  // ZUEP-Liste zuerst (Chrome erlaubt die Lese-Nachfrage nur direkt nach dem Klick); blockiert nie
+  const zs = await zuepFuerExport().catch((x) => ({ personen: null, quelle: "keine", stand: null, hinweise: [String((x && x.message) || x)] }));
   const mailAn = fedexMailEmpfaengerLaden();   // beim Klick frisch laden
   try {
     await autoBibliothekenLaden();
@@ -4796,15 +4955,19 @@ async function boerseFedexDatei(knopf, d) {
     if (!auto.vorlage) throw new Error("Für die FedEx-Datei fehlt die Dispo-Vorlage (Einstellungen → Dispo-Vorlage).");
     const eintraege = r.eintraege.map((e) => ({
       datum: e.datum, art: e.art, nr: e.nr, beginn: e.beginn, ende: e.ende, alternativen: [],
-      name: e.personalnummer ? String(stammProfile[e.personalnummer].name).trim() : ""
+      name: e.personalnummer ? String(stammProfile[e.personalnummer].name).trim() : "",
+      pn: e.personalnummer || ""
     }));
+    let zuepText = "";
+    try { zuepText = await zuepFarbenSetzen(eintraege, (e) => e.pn, r.tage, zs); }
+    catch (x) { zuepText = " Ohne ZÜP-Farben: " + String((x && x.message) || x); eintraege.forEach((e) => { delete e.farbe; }); }
     const k = isoKw(alsDatum(d.kw));
     const x = await DispoExport.fedexDatei(JSZip, auto.vorlage.bytes, { tage: r.tage, eintraege: eintraege }, { kw: k.kw });
     const dateiname = "ZiG_Planung_FedEx_KW" + k.kw + "_" + k.jahr + ".xlsx";
     datenSpeichern(x.bytes, dateiname,
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     const v = await sb.rpc("fedex_datei_vermerken", { p_kw: d.kw });
-    let text = "Datei für FedEx erstellt (" + x.belegt + " Plätze belegt" + (offen.length ? ", " + offen.length + " unbesetzt" : "") + "). Senden machst du selbst.";
+    let text = "Datei für FedEx erstellt (" + x.belegt + " Plätze belegt" + (offen.length ? ", " + offen.length + " unbesetzt" : "") + "). Senden machst du selbst." + zuepText;
     if (x.nichtUntergebracht.length) text += " Achtung: In der Vorlage fehlen Zeilen für " + x.nichtUntergebracht.length + " Plätze (" +
       x.nichtUntergebracht.slice(0, 5).join(", ") + ") – bitte von Hand ergänzen.";
     if (v.error) text += " (Zeitpunkt nicht vermerkt: " + v.error.message + ")";
@@ -6314,7 +6477,7 @@ function adminMitarbeiter(ziel) {
         // (namenSpeichern nimmt ihn beim Schreiben frisch aus dem Tresor).
         inhalt = T.inhaltBauen(gelesenProfile, zuordnungLaden(),
           { dateiname: gelesenInfo.dateiname, zeilen: gelesenProfile.length, eingelesen_am: new Date().toISOString() },
-          gelesenListe ? gelesenListe.map((z) => z.passwort) : [], lohn || tresorMinijob());
+          gelesenListe ? gelesenListe.map((z) => z.passwort) : [], lohn || tresorMinijob(), tresorZuep());
       }
     } catch (e) {
       nach.appendChild(el("div", "meldung schlecht", String(e.message || e)));
@@ -6359,6 +6522,11 @@ function adminMitarbeiter(ziel) {
       // Ohne Lohndaten in der Datei: Minijob-Stand immer aus dem zuletzt gelesenen Tresor (die Versionspruefung in
       // tresorSchreiben stellt sicher, dass genau auf diesen Stand geschrieben wird) – so loescht ihn ein Upload nie
       if (!lohnAusDatei && tresor.zustand === "offen" && tresor.inhalt) inhalt = Object.assign({}, inhalt, { minijob: tresor.inhalt.minijob });
+      // ZUEP-Stand kommt nie aus der Stammliste: immer der zuletzt gelesene aus dem Tresor (sonst waere er weg)
+      if (tresor.zustand === "offen" && tresor.inhalt) {
+        const T = await tresorModul();
+        inhalt = T.inhaltBauen(inhalt.profile, inhalt.zuordnung, inhalt.quelle, null, inhalt.minijob, tresor.inhalt.zuep || null);
+      }
       await tresorSchreiben(inhalt);
       admin.status = null;
       nach.appendChild(el("div", "meldung gut", "✓ " + inhalt.profile.length + " Namen und Profile verschlüsselt im Tresor gespeichert (" +
@@ -6379,7 +6547,8 @@ function adminMitarbeiter(ziel) {
           const T = await tresorModul();
           const frisch = tresor.inhalt ? tresor.inhalt.zuordnung : {};
           neu = T.inhaltBauen(inhalt.profile, Object.assign({}, inhalt.zuordnung, frisch), inhalt.quelle,
-            null, lohnAusDatei ? inhalt.minijob : (tresor.inhalt ? tresor.inhalt.minijob : inhalt.minijob));
+            null, lohnAusDatei ? inhalt.minijob : (tresor.inhalt ? tresor.inhalt.minijob : inhalt.minijob),
+            tresor.inhalt ? tresor.inhalt.zuep || null : inhalt.zuep || null);
         } catch (_) { /* dann unveraendert erneut */ }
         await namenSpeichern(neu, nach, lohnAusDatei);
       });
@@ -6466,7 +6635,7 @@ async function profilInTresorSpeichern(profil, lohn) {
       if (!mj) mj = { stand: alsIso(new Date()), dateiname: "von Hand in der App", personen: {} };
       mj.personen[pn] = lohn;
     }
-    return T.inhaltBauen(profile, tresor.inhalt.zuordnung, tresor.inhalt.quelle, null, mj);
+    return T.inhaltBauen(profile, tresor.inhalt.zuordnung, tresor.inhalt.quelle, null, mj, tresor.inhalt.zuep || null);
   };
   try {
     await tresorSchreiben(bauen());
@@ -9219,6 +9388,8 @@ async function autoExportieren(knopf, art) {
     return;
   }
   knopf.disabled = true;
+  // ZUEP-Liste zuerst (Chrome erlaubt die Lese-Nachfrage nur direkt nach dem Klick); blockiert nie
+  const zs = fedex ? await zuepFuerExport().catch((x) => ({ personen: null, quelle: "keine", stand: null, hinweise: [String((x && x.message) || x)] })) : null;
   const mailKw = admin.kw;
   const mailAn = fedex ? fedexMailEmpfaengerLaden() : null;   // beim Klick frisch laden
   let mailDatei = "";
@@ -9229,11 +9400,14 @@ async function autoExportieren(knopf, art) {
     const eintraege = erg.slots.map((s) => ({
       datum: s.datum, art: s.art, nr: s.nr,
       name: auto.zuw[s.id] ? nameVon(auto.zuw[s.id]) : "",
+      pn: auto.zuw[s.id] || "",
       beginn: s.beginn, ende: s.ende,
       alternativen: fedex ? [] : (erg.alternativen[s.id] || []).map(nameVon)
     }));
-    let r;
+    let r, zuepText = "";
     if (fedex) {
+      try { zuepText = await zuepFarbenSetzen(eintraege, (e) => e.pn, tage, zs); }
+      catch (x) { zuepText = " Ohne ZÜP-Farben: " + String((x && x.message) || x); eintraege.forEach((e) => { delete e.farbe; }); }
       const k = isoKw(alsDatum(admin.kw));
       r = await DispoExport.fedexDatei(JSZip, auto.vorlage.bytes, { tage, eintraege }, { kw: k.kw });
       mailDatei = "ZiG_Planung_FedEx_KW" + k.kw + "_" + k.jahr + ".xlsx";
@@ -9244,7 +9418,7 @@ async function autoExportieren(knopf, art) {
       datenSpeichern(r.bytes, "Dispo_" + kwEtikett(admin.kw) + ".xlsm",
         "application/vnd.ms-excel.sheet.macroEnabled.12");
     }
-    let text = (fedex ? "Datei für FedEx" : "Dispo-Datei") + " erstellt (" + r.belegt + " Plätze belegt).";
+    let text = (fedex ? "Datei für FedEx" : "Dispo-Datei") + " erstellt (" + r.belegt + " Plätze belegt)." + zuepText;
     if (fedex) {
       // "Aenderungen seit letzter FedEx-Datei" (Migration 0016) nur zuruecksetzen, wenn dieser Entwurf genau
       // der veroeffentlichten Planung entspricht. Sonst (z. B. nach Schichtboerse) waere die Datei veraltet.
@@ -10047,6 +10221,103 @@ function adminFedexMail(ziel) {
     zeigeWert(wert);
     zeigeMeldung("gut", wert ? "Gespeichert: " + fedexMailAdressen(wert).length + " Empfänger." : "Gespeichert: keine Empfänger.");
   };
+}
+
+// Einstellungen > ZUEP-Liste (Entscheidung Max 2026-12-01): Datei einmal verknuepfen, danach liest der FedEx-Knopf sie selbst.
+function adminZuep(ziel) {
+  const karte = el("div", "karte");
+  ziel.appendChild(karte);
+  karte.appendChild(el("h2", null, "ZÜP-Liste"));
+  karte.appendChild(el("p", "hinweisbox", "Die FedEx-Datei färbt die Namen: grün = ZÜP und Schulung 11.2.3.9 gültig, gelb = nur ZÜP gültig, " +
+    "rot = keine gültige ZÜP. Gültig heißt: bis mindestens zum letzten Tag der Planwoche. Quelle ist deine Excel FedEx_ZÜP.xlsx " +
+    "(Blatt „Zeit ist Geld“). Die App liest daraus nur Name, ZÜP und Schulung – keine Passwörter, keine Telefonnummern. " +
+    "Der Stand liegt verschlüsselt im Tresor; die Verknüpfung zur Datei nur in diesem Browser."));
+  const meldung = el("div");
+  karte.appendChild(meldung);
+  const zeigeMeldung = (art, text) => { meldung.textContent = ""; if (text) meldung.appendChild(el("div", "meldung " + art, text)); };
+  const status = el("div");
+  karte.appendChild(status);
+  const zeile = el("div", "ma-knoepfe");
+  karte.appendChild(zeile);
+
+  const tresorText = () => {
+    const z = tresorZuep();
+    if (tresor.zustand !== "offen") return "Tresor ist nicht offen – Stand im Tresor nicht sichtbar.";
+    return z ? "Im Tresor: Stand " + deDatum(z.stand) + " aus " + (z.dateiname || "Datei") + ", " + Object.keys(z.personen).length + " Personen."
+      : "Im Tresor: noch kein Stand.";
+  };
+  // Liest die Datei, legt den Stand im Tresor ab und zeigt die Zaehlungen (keine Namen der Liste, nur App-Namen ohne Eintrag).
+  const einlesen = async (zeiger) => {
+    const e = await zuepDateiAuswerten(await zeiger.getFile());
+    const geschrieben = await zuepImTresorAblegen(e);
+    zuepAblageFehler = null;
+    const ohne = Object.keys(stammProfile).filter((pn) => !e.personen[pn]);
+    let text = "Eingelesen: " + e.gefunden + " Personen zugeordnet (" + e.zeilen + " Zeilen in der Liste).";
+    if (e.nichtGefunden) text += " " + e.nichtGefunden + " Zeilen der Liste passen zu niemandem in der App (z. B. Ausgeschiedene oder andere Schreibweise).";
+    if (e.mehrdeutig) text += " " + e.mehrdeutig + " Zeilen nicht eindeutig zuzuordnen.";
+    if (ohne.length) text += " Ohne Eintrag in der Liste (" + ohne.length + "): " +
+      ohne.map((pn) => stammProfile[pn].name || "Nr. " + pn).slice(0, 15).join(", ") + (ohne.length > 15 ? " …" : "") + ".";
+    text += geschrieben ? " Stand im Tresor gespeichert." : " Stand im Tresor war schon aktuell.";
+    zeigeMeldung(e.gefunden ? "gut" : "info", text);
+  };
+
+  const zeichnen = async () => {
+    status.textContent = ""; zeile.textContent = "";
+    status.appendChild(el("p", "nf-info", tresorText()));
+    if (zuepAblageFehler) status.appendChild(el("div", "meldung info", "Beim letzten FedEx-Download wurde der ZÜP-Stand nicht im Tresor gespeichert: " +
+      zuepAblageFehler + " – „Jetzt einlesen“ holt das nach."));
+    if (!zuepVerknuepfbar()) {
+      status.appendChild(el("p", "hinweisbox", "Dieser Browser kann keine Datei verknüpfen. Bitte am PC Chrome oder Edge nehmen. " +
+        "Die FedEx-Datei bekommt dann die Farben nach dem Stand im Tresor."));
+      return;
+    }
+    const zeiger = await zuepZeigerLesen();
+    let erlaubt = "fehlt";
+    if (zeiger) { try { erlaubt = await zuepErlaubnis(zeiger, false); } catch (_) { erlaubt = "fehlt"; } }
+    status.appendChild(el("p", "nf-info", zeiger
+      ? "Verknüpft: " + zeiger.name + (erlaubt === "granted" ? " (Lesen erlaubt)" : " (Chrome fragt beim nächsten Lesen nach)")
+      : "Noch keine Datei verknüpft."));
+    const verkn = el("button", "knopf-klein", zeiger ? "Andere Datei verknüpfen" : "ZÜP-Liste verknüpfen");
+    verkn.type = "button";
+    verkn.onclick = async () => {
+      let neu;
+      try {
+        [neu] = await window.showOpenFilePicker({ multiple: false, types: [{ description: "Excel",
+          accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] } }] });
+      } catch (x) { if (x && x.name === "AbortError") return; zeigeMeldung("schlecht", String((x && x.message) || x)); return; }
+      verkn.disabled = true;
+      try {
+        await zuepZeigerSchreiben(neu);
+        zeigeMeldung("info", "Verknüpft: " + neu.name + ". Lese …");
+        await einlesen(neu);
+      } catch (x) { zeigeMeldung("schlecht", "Verknüpft, aber nicht eingelesen: " + String((x && x.message) || x)); }
+      await zeichnen();
+    };
+    zeile.appendChild(verkn);
+    if (zeiger) {
+      const jetzt = el("button", "knopf-klein", "Jetzt einlesen");
+      jetzt.type = "button";
+      jetzt.onclick = async () => {
+        jetzt.disabled = true;
+        try {
+          const p = await zuepErlaubnis(zeiger, true);
+          if (p !== "granted") throw new Error("Chrome hat das Lesen nicht erlaubt.");
+          await einlesen(zeiger);
+        } catch (x) { zeigeMeldung("schlecht", "Nicht eingelesen: " + String((x && x.message) || x)); }
+        await zeichnen();
+      };
+      zeile.appendChild(jetzt);
+      const loesen = el("button", "knopf-klein", "Verknüpfung lösen");
+      loesen.type = "button";
+      loesen.onclick = async () => {
+        try { await zuepZeigerSchreiben(null); zeigeMeldung("info", "Verknüpfung gelöst. Der Stand im Tresor bleibt."); }
+        catch (x) { zeigeMeldung("schlecht", String((x && x.message) || x)); }
+        await zeichnen();
+      };
+      zeile.appendChild(loesen);
+    }
+  };
+  zeichnen().catch((x) => zeigeMeldung("schlecht", String((x && x.message) || x)));
 }
 
 // Einstellungen > Benachrichtigungen (Push)

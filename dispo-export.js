@@ -173,10 +173,16 @@
   /*
    * plan = { tage: ["2026-10-19", ... 5 ISO-Daten, aufsteigend],
    *          eintraege: [{datum, art:"AM"|"PM"|"Office", nr, name,
-   *                       beginn:"HH:MM", ende:"HH:MM", alternativen:[Namen]}] }
+   *                       beginn:"HH:MM", ende:"HH:MM", alternativen:[Namen],
+   *                       farbe:"gruen"|"gelb"|"rot"|undefined}] }
+   * farbe ist optional und wirkt nur in der FedEx-Datei (fedexDatei): Die Namenszelle bekommt
+   * dort einen farbigen Hintergrund. Die Dispo-Datei (fuelleVorlage) ignoriert farbe.
    * Gibt { bytes, nichtUntergebracht:[...], belegt, bloecke } zurück.
    */
+  var FARBEN = { gruen: "FFC6EFCE", gelb: "FFFFEB9C", rot: "FFFFC7CE" }; // Excel-Ampelfarben (ARGB)
+
   // Schreibt den Plan in das Blatt "FedEx" der Vorlage (nur Text, kein ZIP).
+  // Rückgabe zusätzlich farben: { zeilenNr: "gruen"|"gelb"|"rot" } für Plätze mit Name und gültiger farbe.
   function blattFuellen(sheetXml, texte, plan) {
     var bloecke = vorlageAnalysieren(sheetXml, texte);
     if (!bloecke.length) throw new Error("In der Vorlage wurden keine Tagesblöcke gefunden.");
@@ -188,6 +194,7 @@
 
     var nichtUntergebracht = [];
     var belegt = 0;
+    var farben = {};
     var nachTag = {};
     (plan.eintraege || []).forEach(function (e) {
       (nachTag[e.datum] = nachTag[e.datum] || []).push(e);
@@ -210,6 +217,7 @@
         if (e.beginn) aendern(zeile, "C", "zahl", bruchAusUhr(e.beginn));
         if (e.ende) aendern(zeile, "D", "zahl", bruchAusUhr(e.ende));
         if (e.name) belegt++;
+        if (e.name && e.farbe && FARBEN.hasOwnProperty(e.farbe)) farben[zeile] = e.farbe;
       });
       // Positionen der Vorlage ohne Bedarf: Reste der alten Planung leeren
       Object.keys(blk.positionen).forEach(function (key) {
@@ -225,7 +233,7 @@
       var nr = parseInt(attr(rKopf, "r"), 10);
       return aenderungen[nr] ? zeileAendern(zx, nr, aenderungen[nr]) : zx;
     });
-    return { xml: neu, bloecke: bloecke, nichtUntergebracht: nichtUntergebracht, belegt: belegt };
+    return { xml: neu, bloecke: bloecke, nichtUntergebracht: nichtUntergebracht, belegt: belegt, farben: farben };
   }
 
   function vorlageOeffnen(JSZip, vorlageBytes) {
@@ -433,6 +441,30 @@
       return String(zeitKlone[nr] = xfs.length - 1);
     }
 
+    // Farbige Namenszellen: je Farbe eine Füllung, je (Ursprungsstil, Farbe) ein Klon des Zellstils.
+    // fills 0 (none) und 1 (gray125) sind Pflicht in Excel und bleiben unberührt.
+    // Ohne Farbe bleibt der Abschnitt <fills> exakt wie in der Vorlage.
+    var aFl = abschnittFinden(stylesXml, "fills");
+    var fills = aFl ? elemente(aFl.innen, "fill") : [];
+    var fillsGeaendert = false, fuellNr = {}, farbKlone = {};
+    function farbStil(s, argb) {
+      var nr = parseInt(s || "0", 10), key = nr + "|" + argb;
+      if (farbKlone[key] !== undefined) return String(farbKlone[key]);
+      if (fuellNr[argb] === undefined) {
+        if (!fills.length) fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'];
+        fills.push('<fill><patternFill patternType="solid"><fgColor rgb="' + argb + '"/><bgColor indexed="64"/></patternFill></fill>');
+        fuellNr[argb] = fills.length - 1;
+        fillsGeaendert = true;
+      }
+      var x = xfs[nr] || '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>';
+      x = x.replace(/^<xf\b[^>]*?(?=\/?>)/, function (k) {
+        k = /\bfillId="/.test(k) ? k.replace(/\bfillId="\d+"/, 'fillId="' + fuellNr[argb] + '"') : k + ' fillId="' + fuellNr[argb] + '"';
+        return /\bapplyFill="/.test(k) ? k.replace(/\bapplyFill="[^"]*"/, 'applyFill="1"') : k + ' applyFill="1"';
+      });
+      xfs.push(x);
+      return String(farbKlone[key] = xfs.length - 1);
+    }
+
     function schrift(fett) {
       fonts.push("<font>" + (fett ? "<b/>" : "") + '<sz val="10"/><color theme="1"/><name val="Arial"/><family val="2"/></font>');
       return fonts.length - 1;
@@ -465,6 +497,11 @@
     function fertig() {
       var x = stylesXml;
       x = abschnittErsetzen(x, "fonts", zaehler(aF.kopf, fonts.length) + fonts.join("") + "</fonts>");
+      if (fillsGeaendert) {
+        var fillsXml = zaehler(aFl ? aFl.kopf : "<fills", fills.length) + fills.join("") + "</fills>";
+        // Reihenfolge laut Schema: fonts, fills, borders
+        x = aFl ? abschnittErsetzen(x, "fills", fillsXml) : x.replace(/<borders(?=[\s>\/])/, fillsXml + "<borders");
+      }
       x = abschnittErsetzen(x, "borders", zaehler(aB.kopf, borders.length) + borders.join("") + "</borders>");
       x = abschnittErsetzen(x, "cellStyleXfs",
         '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>');
@@ -474,11 +511,12 @@
       x = abschnittErsetzen(x, "dxfs", '<dxfs count="0"/>');
       return x;
     }
-    return { zeitStil: zeitStil, kasten: kasten, fertig: fertig };
+    return { zeitStil: zeitStil, farbStil: farbStil, kasten: kasten, fertig: fertig };
   }
 
   // Baut das Blatt "KW<Nr>" aus dem gefüllten Blatt "FedEx".
-  function fedexBlatt(gefuelltXml, texte, bloecke, stile) {
+  // farben: { zeilenNr der Vorlage: "gruen"|"gelb"|"rot" } aus blattFuellen; gefaerbt zählt die gefärbten Namenszellen.
+  function fedexBlatt(gefuelltXml, texte, bloecke, stile, farben, gefaerbt) {
     if (bloecke.length !== 5) {
       throw new Error("Die Vorlage hat " + bloecke.length + " Tagesblöcke, für die FedEx-Datei werden genau 5 gebraucht (Montag bis Freitag).");
     }
@@ -525,6 +563,16 @@
       var c = aus[ref];
       var m = c.f && /^\(\s*(\$?[A-Z]{1,3}\$?\d+)\s*-\s*(\$?[A-Z]{1,3}\$?\d+)\s*\)\s*\*\s*24$/.exec(c.f);
       if (m) { c.f = m[1] + "-" + m[2]; c.s = stile.zeitStil(c.s); }
+    });
+
+    // Farbige Namenszellen (Spalte B der Vorlage, links B / rechts K). Erst nach der Montag-Korrektur,
+    // damit die Klone hinten angehängt werden und alle übrigen Stilnummern wie ohne Farbe bleiben.
+    Object.keys(farben || {}).map(Number).sort(function (a, b) { return a - b; }).forEach(function (zeile) {
+      if (zeile > rechtsBis || (zeile > linksEnde && zeile < rechtsVon)) return;
+      var t = ziel(2, zeile), c = aus[spaltenBuchst(t.s) + t.z], farbe = farben[zeile];
+      if (!c || c.f || c.art !== "text" || c.wert === "") return; // nur Zellen mit Namen
+      c.s = stile.farbStil(c.s, FARBEN[farbe]);
+      gefaerbt[farbe]++;
     });
 
     // Summenkasten zwei Zeilen unter dem Freitag-Block, ab Spalte L
@@ -630,7 +678,10 @@
 
   /*
    * plan wie bei fuelleVorlage; opt = { kw: 46 } bestimmt den Blattnamen "KW46".
-   * Gibt { bytes, nichtUntergebracht, belegt, bloecke } zurück.
+   * Einträge mit farbe ("gruen" FFC6EFCE, "gelb" FFFFEB9C, "rot" FFFFC7CE) bekommen eine farbige
+   * Namenszelle (Schrift, Rahmen, Zahlformat wie in der Vorlage). Leere Plätze werden nie gefärbt.
+   * Ohne farbe ist die Datei inhaltlich wie bisher.
+   * Gibt { bytes, nichtUntergebracht, belegt, bloecke, gefaerbt: {gruen, gelb, rot} } zurück.
    */
   function fedexDatei(JSZip, vorlageBytes, plan, opt) {
     return vorlageOeffnen(JSZip, vorlageBytes).then(function (v) {
@@ -642,7 +693,8 @@
       ]).then(function (teile) {
         var g = blattFuellen(v.sheetXml, v.texte, plan);
         var stile = stileVorbereiten(teile[0]);
-        var blatt = fedexBlatt(g.xml, v.texte, g.bloecke, stile);
+        var gefaerbt = { gruen: 0, gelb: 0, rot: 0 };
+        var blatt = fedexBlatt(g.xml, v.texte, g.bloecke, stile, g.farben, gefaerbt);
         var blattName = "KW" + String(opt && opt.kw !== undefined ? opt.kw : "").replace(/[^0-9A-Za-z]/g, "");
         var NS = "http://schemas.openxmlformats.org/";
         var kopf = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
@@ -681,7 +733,8 @@
           compression: "DEFLATE",
           mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         }).then(function (bytes) {
-          return { bytes: bytes, nichtUntergebracht: g.nichtUntergebracht, belegt: g.belegt, bloecke: g.bloecke.length };
+          return { bytes: bytes, nichtUntergebracht: g.nichtUntergebracht, belegt: g.belegt, bloecke: g.bloecke.length,
+            gefaerbt: gefaerbt };
         });
       });
     });

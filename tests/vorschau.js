@@ -24,7 +24,7 @@ const PORT = Number(process.env.VORSCHAU_PORT || process.argv[2]) || 8765; // z.
 
 fs.rmSync(ziel, { recursive: true, force: true });
 fs.mkdirSync(path.join(ziel, "vendor"), { recursive: true });
-["planung-solver.js", "dispo-export.js", "tresor.js", "minijob.js", "schichtboerse.js"].forEach((f) => fs.copyFileSync(path.join(root, f), path.join(ziel, f)));
+["planung-solver.js", "dispo-export.js", "tresor.js", "minijob.js", "schichtboerse.js", "zuep.js"].forEach((f) => fs.copyFileSync(path.join(root, f), path.join(ziel, f)));
 fs.readdirSync(path.join(root, "vendor")).forEach((f) =>
   fs.copyFileSync(path.join(root, "vendor", f), path.join(ziel, "vendor", f)));
 

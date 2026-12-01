@@ -127,7 +127,7 @@ test("inhaltPruefen lehnt fremde Versionen und kaputte Inhalte ab", () => {
   assert.throws(() => T.inhaltPruefen(null), /Inhalt fehlt/);
   assert.throws(() => T.inhaltPruefen({ v: 1, profile: "x" }), /Profile fehlen/);
   assert.deepStrictEqual(T.inhaltPruefen({ v: 1, profile: [] }),
-    { v: 1, profile: [], zuordnung: {}, quelle: { dateiname: "", zeilen: 0, eingelesen_am: "" }, minijob: null });
+    { v: 1, profile: [], zuordnung: {}, quelle: { dateiname: "", zeilen: 0, eingelesen_am: "" }, minijob: null, zuep: null });
 });
 
 // ---------- Minijob-Stand (Abschnitt minijob, seit 11.11.2026; erfundene Werte) ----------
@@ -379,6 +379,115 @@ test("Leck-Test mit erfundener Stammliste: Passwort-Marker nie in Hülle oder Kl
   assert.strictEqual(inhalt.profile.length, 32);
 });
 
+// ---------- ZÜP-/Schulungsstand (Abschnitt zuep, seit 01.12.2026; erfundene Werte) ----------
+const ZUEP = {
+  stand: "2026-12-01",
+  dateiname: "zuep_erfunden.xlsx",
+  personen: {
+    "10002": { zuep_bis: "2031-05-31", schulung_bis: "2027-11-30", schulung_bestanden: true },
+    "10001": { zuep_bis: null, schulung_bis: "", schulung_bestanden: false },
+    "99999": { zuep_bis: "2030-01-01", schulung_bis: null, schulung_bestanden: true } // ohne Profil
+  }
+};
+
+test("ZÜP: Schlüsselreihenfolge, sortiert, Personen ohne Profil fallen weg", () => {
+  const inhalt = T.inhaltBauen(PROFILE, ZUORDNUNG, QUELLE, null, MINIJOB, ZUEP);
+  assert.deepStrictEqual(Object.keys(inhalt), ["v", "profile", "zuordnung", "quelle", "minijob", "zuep"]);
+  assert.deepStrictEqual(Object.keys(inhalt.zuep), ["stand", "dateiname", "personen"]);
+  assert.strictEqual(inhalt.zuep.stand, "2026-12-01");
+  assert.strictEqual(inhalt.zuep.dateiname, "zuep_erfunden.xlsx");
+  assert.deepStrictEqual(Object.keys(inhalt.zuep.personen), ["10001", "10002"]);
+  assert.deepStrictEqual(inhalt.zuep.personen["10001"], { zuep_bis: null, schulung_bis: null, schulung_bestanden: false });
+  assert.deepStrictEqual(inhalt.zuep.personen["10002"], { zuep_bis: "2031-05-31", schulung_bis: "2027-11-30", schulung_bestanden: true });
+  assert.deepStrictEqual(T.ZUEP_FELDER, ["zuep_bis", "schulung_bis", "schulung_bestanden"]);
+  // zuepPruefen allein verwirft keine Personen (das macht erst inhaltBauen mit den Profilen)
+  assert.deepStrictEqual(Object.keys(T.zuepPruefen(ZUEP).personen), ["10001", "10002", "99999"]);
+  assert.strictEqual(T.zuepPruefen(null), null);
+  assert.strictEqual(T.zuepPruefen(undefined), null);
+  // Personalnummer "constructor" darf nicht ueber Object.prototype als "mit Profil" durchrutschen
+  const proto = T.inhaltBauen(PROFILE, {}, QUELLE, null, null, { stand: "2026-12-01", personen: {
+    constructor: { zuep_bis: null, schulung_bis: null, schulung_bestanden: false } } });
+  assert.deepStrictEqual(proto.zuep.personen, {});
+});
+
+test("ZÜP: ohne Abschnitt → zuep null; alter Inhalt ohne Feld lädt", async () => {
+  assert.strictEqual(T.inhaltBauen(PROFILE, ZUORDNUNG, QUELLE).zuep, null);
+  assert.strictEqual(T.inhaltBauen(PROFILE, ZUORDNUNG, QUELLE, null, MINIJOB).zuep, null);
+  const alt = { v: 1, profile: PROFILE, zuordnung: { "anna mustermann": "10001" }, quelle: QUELLE, minijob: MINIJOB }; // ohne zuep
+  const geladen = T.inhaltPruefen(alt);
+  assert.strictEqual(geladen.zuep, null);
+  assert.deepStrictEqual(Object.keys(geladen.minijob.personen), ["10001", "10002", "10003"]);
+  const salz = T.salzNeu();
+  const key = await T.schluesselAbleiten(PW, salz, ITER);
+  const zurueck = await T.entschluesseln(key, await alteHuelle(key, T.b64(salz), ITER, alt));
+  assert.strictEqual(zurueck.zuep, null);
+  assert.deepStrictEqual(zurueck.zuordnung, { "anna mustermann": "10001" });
+});
+
+test("ZÜP: Whitelist – fremde Felder und Namen fallen weg", () => {
+  const roh = { stand: "2026-12-01", dateiname: "x".repeat(300), extra: "Mustermann Anna", personen: {
+    "10002": { zuep_bis: "2031-05-31", schulung_bis: null, schulung_bestanden: true, name: "Beispiel Ben", bemerkung: "Text aus Excel" } } };
+  const z = T.inhaltBauen(PROFILE, {}, QUELLE, null, null, roh).zuep;
+  assert.deepStrictEqual(Object.keys(z), ["stand", "dateiname", "personen"]);
+  assert.deepStrictEqual(Object.keys(z.personen["10002"]), T.ZUEP_FELDER);
+  assert.strictEqual(z.dateiname.length, 200);
+  const t = JSON.stringify(z);
+  assert.ok(!t.includes("Mustermann") && !t.includes("Beispiel") && !t.includes("Text aus"), "fremdes Feld im Stand: " + t);
+  // fehlendes schulung_bestanden → false
+  const ohne = T.zuepPruefen({ stand: "2026-12-01", personen: { "10001": { zuep_bis: "2030-02-28" } } });
+  assert.deepStrictEqual(ohne.personen["10001"], { zuep_bis: "2030-02-28", schulung_bis: null, schulung_bestanden: false });
+  assert.strictEqual(ohne.dateiname, "");
+});
+
+test("ZÜP: ungültige Werte werden abgelehnt", () => {
+  const mit = (pn, feld, wert) => {
+    const k = JSON.parse(JSON.stringify(ZUEP));
+    k.personen[pn][feld] = wert;
+    return k;
+  };
+  const bau = (z) => () => T.inhaltBauen(PROFILE, {}, QUELLE, null, null, z);
+  assert.throws(bau("kein Objekt"), /ZÜP-Stand ist kein Objekt/);
+  assert.throws(bau([]), /ZÜP-Stand ist kein Objekt/);
+  assert.throws(bau(Object.assign({}, ZUEP, { stand: "2026-13-01" })), /gültiges Datum/);
+  assert.throws(bau(Object.assign({}, ZUEP, { stand: undefined })), /gültiges Datum/);
+  assert.throws(bau({ stand: "2026-12-01" }), /fehlen die Personen/);
+  assert.throws(bau({ stand: "2026-12-01", personen: [] }), /fehlen die Personen/);
+  ["2031-02-30", "31.05.2031", "2031-5-31", 20310531, true].forEach((w) => {
+    assert.throws(bau(mit("10002", "zuep_bis", w)), /ZÜP bis ist kein gültiges Datum/, "zuep_bis " + w);
+    assert.throws(bau(mit("10002", "schulung_bis", w)), /Schulung bis ist kein gültiges Datum/, "schulung_bis " + w);
+  });
+  ["ja", 1, 0, "true", {}].forEach((w) => {
+    assert.throws(bau(mit("10002", "schulung_bestanden", w)), /Schulung bestanden/, "bestanden " + JSON.stringify(w));
+  });
+  // falsche Personalnummer (auch ohne Profil: erst pruefen, dann verwerfen)
+  assert.throws(bau({ stand: "2026-12-01", personen: { "10 01": { zuep_bis: null } } }), /ungültige Personalnummer/);
+  assert.throws(bau({ stand: "2026-12-01", personen: { ["x".repeat(21)]: {} } }), /ungültige Personalnummer/);
+  const proto = JSON.parse('{"stand":"2026-12-01","personen":{"__proto__":{"zuep_bis":null}}}');
+  assert.throws(bau(proto), /ungültige Personalnummer/);
+  assert.throws(bau({ stand: "2026-12-01", personen: { "10001": null } }), /kein Objekt/);
+  assert.throws(bau({ stand: "2026-12-01", personen: { "10001": ["2030-01-01"] } }), /kein Objekt/);
+  // Passwort-Feld → Sicherheitsstopp
+  assert.throws(bau(mit("10001", "Passwort", "Start-10001!")), /Sicherheitsstopp/);
+  assert.throws(bau(mit("10001", "app_pass", "")), /Sicherheitsstopp/);
+});
+
+test("ZÜP: Rundreise v1 – inhaltPruefen behält den Stand, kein Klartext in der Hülle", async () => {
+  const inhalt = T.inhaltBauen(PROFILE, ZUORDNUNG, QUELLE, null, MINIJOB, ZUEP);
+  assert.deepStrictEqual(T.inhaltPruefen(inhalt), inhalt);
+  assert.deepStrictEqual(T.inhaltPruefen(JSON.parse(JSON.stringify(inhalt))).zuep, inhalt.zuep);
+  const salz = T.salzNeu();
+  const key = await T.schluesselAbleiten(PW, salz, ITER);
+  const h = await T.verschluesseln(key, T.b64(salz), ITER, inhalt);
+  const text = JSON.stringify(h);
+  assert.ok(!text.includes("zuep_bis") && !text.includes("2031-05-31") && !text.includes("zuep_erfunden"), "ZÜP-Klartext in der Hülle");
+  const zurueck = await T.entschluesseln(key, T.huelleDekodieren(T.huelleKodieren(h)));
+  assert.deepStrictEqual(zurueck, inhalt);
+  assert.strictEqual(zurueck.zuep.personen["10002"].schulung_bestanden, true);
+  // Neu speichern mit durchgereichtem Stand; Stammliste ohne Person 10002 verwirft deren Eintrag
+  const nachStamm = T.inhaltBauen([PROFILE[0]], zurueck.zuordnung, zurueck.quelle, [], zurueck.minijob, zurueck.zuep);
+  assert.deepStrictEqual(Object.keys(nachStamm.zuep.personen), ["10001"]);
+});
+
 // ======================= Tresor v2 (Vertretung, 26.11.2026) =======================
 const VERTRETUNG = "11111111-2222-4333-8444-555555555555";
 const ANDERE = "66666666-7777-4888-9999-aaaaaaaaaaaa";
@@ -410,6 +519,28 @@ test("v2: neu anlegen und öffnen, Minijob und Zuordnung bleiben", async () => {
   assert.strictEqual(zurueck.minijob.personen["10002"].svBrutto, 512.5);
   assert.deepStrictEqual(zurueck.zuordnung, { "anna mustermann": "10001" });
   assert.ok(!JSON.stringify(g.h).includes("Mustermann"), "Name in der Hülle");
+});
+
+test("v2: ZÜP-Stand bleibt bei Neu-Anlage, Umstellung und Speichern durch die Vertretung", async () => {
+  const salz = T.salzNeu();
+  const kek = await adminKey(PW, salz);
+  const inhalt = T.inhaltBauen(PROFILE, ZUORDNUNG, QUELLE, undefined, MINIJOB_V2, ZUEP);
+  assert.deepStrictEqual(Object.keys(inhalt.zuep.personen), ["10001", "10002"]);
+  const h = await T.huelle2Neu(kek, T.b64(salz), ITER, inhalt);
+  assert.ok(!JSON.stringify(h).includes("2031-05-31"), "ZÜP-Datum in der Hülle");
+  assert.deepStrictEqual(await T.entschluesseln2(kek, T.huelleDekodierenAlle(T.huelle2Kodieren(h))), inhalt);
+  // v1 -> v2 behaelt zuep
+  const h1 = await T.verschluesseln(kek, T.b64(salz), ITER, inhalt);
+  const r = await T.umstellenV1(kek, h1);
+  assert.deepStrictEqual((await T.entschluesseln2(kek, r.huelle)).zuep, inhalt.zuep);
+  // Vertretung liest und speichert neu
+  const paar = await T.schluesselpaarNeu(PW_V, ITER);
+  const h2 = await T.zugangHinzufuegen(kek, h, VERTRETUNG, paar.oeffentlich);
+  const zugangV = { an: VERTRETUNG, privat: paar.privat };
+  const gelesen = await T.entschluesseln2(zugangV, h2);
+  assert.deepStrictEqual(gelesen.zuep, inhalt.zuep);
+  const h3 = await T.verschluesseln2(zugangV, h2, gelesen, { by: "vertretung" });
+  assert.deepStrictEqual((await T.entschluesseln2(kek, h3)).zuep, inhalt.zuep);
 });
 
 test("v2: falsches Admin-Passwort → bekannte Meldung", async () => {
