@@ -450,6 +450,11 @@
     .auto-schicht + .auto-schicht{border-left:1px solid var(--rand);}
     .auto-schicht .auto-wrap{flex:1;}
   }
+  /* Urlaub (Mitarbeiter) */
+  .urlaub-zeile { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #E6E6E6; }
+  .urlaub-form { display: grid; gap: 10px; margin-top: 12px; }
+  .urlaub-form label { display: grid; gap: 4px; font-weight: 600; }
+  .urlaub-form input[type=date] { font: inherit; padding: 8px; border: 1px solid #BDBDBD; border-radius: 8px; }
 </style>
 <style id="admin-design">
   /* =====================================================================
@@ -765,6 +770,26 @@
         <span class="start-titel" id="start-verf-titel"></span>
         <span class="start-info" id="start-verf-info"></span>
       </button>
+      <button type="button" class="start-knopf verborgen" id="btn-start-urlaub">
+        <span class="start-titel" id="start-urlaub-titel"></span>
+        <span class="start-info" id="start-urlaub-info"></span>
+      </button>
+    </div>
+
+    <!-- Ansicht: Mein Urlaub (Migration 0023; Urlaub beim Hauptarbeitgeber = in dieser Zeit nicht verfuegbar) -->
+    <div id="ma-ansicht-urlaub" class="verborgen">
+      <button type="button" class="zurueck" id="btn-zurueck-urlaub"></button>
+      <div class="karte">
+        <h2 id="titel-urlaub"></h2>
+        <p class="hinweisbox" id="urlaub-hinweis"></p>
+        <div id="urlaub-meldung"></div>
+        <div id="urlaub-liste"></div>
+        <div class="urlaub-form">
+          <label><span id="urlaub-von-text"></span><input type="date" id="urlaub-von"></label>
+          <label><span id="urlaub-bis-text"></span><input type="date" id="urlaub-bis"></label>
+          <button type="button" class="knopf-gross" id="btn-urlaub-speichern"></button>
+        </div>
+      </div>
     </div>
 
     <!-- Ansicht: Meine Planung -->
@@ -916,6 +941,10 @@
            Einsatzzeitraum bei FedEx von/bis) werden in der Datenbank der App ausschließlich verschlüsselt (AES-256)
            gespeichert; der Schlüssel liegt nur bei den für die Einsatzplanung zuständigen Personen, nicht beim
            Datenbank-Anbieter. Der Einsatzzeitraum dient dazu, dass Sie nur innerhalb Ihres Einsatzes eingeplant werden.</p>
+        <p>Zusätzlich speichern wir den ersten Tag Ihres Einsatzes zusammen mit Ihrer Personalnummer ohne Verschlüsselung
+           und ohne Namen. So können Sie vor Ihrem Vertragsbeginn weder Verfügbarkeiten abgeben noch Schichten bekommen.
+           Tragen Sie in der App Urlaub ein, speichern wir den Zeitraum (von–bis) zu Ihrer Personalnummer, ohne Grund.
+           In dieser Zeit bekommen Sie keine Schichten und keine Erinnerung.</p>
         <p>Bei geringfügig Beschäftigten (Minijob) werden zusätzlich die zur Prüfung der Verdienstgrenze nötigen Angaben
            aus der Lohnabrechnung gespeichert: Ein- und Austrittsdatum, das bereits abgerechnete Entgelt, die abgerechneten
            Stunden und das Minijob-Kennzeichen. Sie dienen nur dazu, dass die Einsatzplanung die Minijob-Verdienstgrenze
@@ -931,7 +960,7 @@
         <p>Verfügbarkeiten, gewünschte Höchstzahl und eine Fahrgemeinschaft stammen von Ihnen selbst.
            Name, Personalnummer, Beschäftigungskategorie und Einsatzzeitraum stammen aus unserer Personalverwaltung,
            die Angaben zur Minijob-Verdienstgrenze aus Ihren Lohnabrechnungen bei uns, die Gültigkeitsdaten zu ZÜP und
-           Schulung aus unserer internen Nachweisliste.</p>
+           Schulung aus unserer internen Nachweisliste. Urlaubszeiträume tragen Sie selbst ein.</p>
 
         <h3>Fahrgemeinschaft</h3>
         <p>Eine Fahrgemeinschaft wird nur eingetragen, wenn Sie sich das selbst wünschen. Die Planung versucht dann,
@@ -1023,6 +1052,7 @@
            (Beschäftigungskategorie, Fahrgemeinschaft, Einsatzzeitraum) werden aus dem verschlüsselten Bestand entfernt, sobald
            Sie nicht mehr in der Stammliste geführt werden, spätestens beim nächsten Einspielen der Liste.
            Die Angaben zur Minijob-Verdienstgrenze werden mit jedem monatlichen Stand vollständig ersetzt.
+           Eingetragene Urlaubszeiträume werden 12 Monate nach ihrem Ende gelöscht, der Tag des Einsatzbeginns zusammen mit Ihrem Zugang.
            Einträge der Schichtbörse und die Änderungsliste werden mit derselben Frist von 12 Monaten gelöscht.
            Die Anmeldung für Benachrichtigungen wird gelöscht, sobald Sie sie ausschalten, sobald Ihr Zugang deaktiviert
            wird oder wenn sich Ihr Gerät 6 Monate lang nicht gemeldet hat.
@@ -1181,6 +1211,8 @@ const TEXTE_DE = {
   doch_verfuegbar: "Doch verfügbar? Zurück", senden_kann_nicht: "Senden: Ich kann nicht",
   ganzer_tag:            "Ganzer Tag",
   tag_gesperrt:          "Kein Einsatz",
+  // Vertragsbeginn und Urlaub (Entscheidung Max 2026-12-02)
+  ma_btn_urlaub: "Urlaub", urlaub_info_leer: "Kein Urlaub eingetragen", urlaub_info_naechster: "Nächster Urlaub: ", urlaub_titel: "Mein Urlaub", urlaub_hinweis: "Trage hier ein, wann du nicht arbeiten kannst, zum Beispiel Urlaub bei deinem Hauptarbeitgeber. In dieser Zeit bekommst du keine Schichten und musst nichts eintragen.", urlaub_von: "Von", urlaub_bis: "Bis", urlaub_speichern: "Urlaub speichern", urlaub_loeschen: "Löschen", urlaub_leer: "Noch kein Urlaub eingetragen.", urlaub_gespeichert: "Urlaub gespeichert.", urlaub_geloescht: "Urlaub gelöscht.", urlaub_eingeplant: "Achtung: Du bist in dieser Zeit schon eingeplant. Bitte melde dich im Büro: ", urlaub_fehler_leer: "Bitte beide Daten eintragen.", urlaub_fehler_reihenfolge: "„Bis“ liegt vor „Von“.", urlaub_fehler_zu_lang: "Höchstens ein Jahr am Stück.", urlaub_fehler_vergangen: "Dieser Zeitraum liegt schon in der Vergangenheit.", urlaub_fehler: "Das hat nicht geklappt. Bitte noch einmal versuchen.", tag_urlaub: "Urlaub", tag_vor_einsatz: "Noch kein Einsatz", woche_urlaub: "Du hast diese Woche Urlaub eingetragen. Du musst nichts eintragen.", woche_vor_einsatz: "Dein Einsatz beginnt am {datum}. Vorher kannst du keine Schichten eintragen.", fehler_vor_einsatz: "Dein Einsatz beginnt erst am {datum}.",
 
   // Wochentage
   wochentage:            ["Montag","Dienstag","Mittwoch","Donnerstag","Freitag"],
@@ -1368,6 +1400,7 @@ const UEBERSETZUNGEN = {
     ma_plan_fehler: "The schedule could not be loaded. Please reload or contact the office.",
     ma_plan_neu_laden: "Reload", ma_plan_hinweis: "Something wrong? Please tell the office: ", ma_oder: " or ",
     boerse_karte_titel: "Extra shift available", boerse_karte_info: "The first to confirm gets it.", boerse_btn: "Take shift", boerse_frage_titel: "Take this shift for sure?", boerse_frage_text: "With “Yes, I'll come” you make a firm commitment: you are scheduled and must come to work. If you can't make it after all, call the office right away: ", boerse_ja: "Yes, I'll come", boerse_abbrechen: "Cancel", boerse_danke: "Thank you! The shift is now in My schedule.", boerse_vergeben: "Sorry, this shift has already been taken.", boerse_zu_spaet: "This shift starts soon and can no longer be taken in the app.", boerse_schon_eingeplant: "You are already scheduled on this day.", boerse_fehler: "That didn't work. Please try again or call the office.", boerse_ok: "OK",
+    ma_btn_urlaub: "Vacation", urlaub_info_leer: "No vacation entered", urlaub_info_naechster: "Next vacation: ", urlaub_titel: "My vacation", urlaub_hinweis: "Enter here when you can't work, for example during vacation at your main job. During this time you won't get any shifts and don't need to enter anything.", urlaub_von: "From", urlaub_bis: "To", urlaub_speichern: "Save vacation", urlaub_loeschen: "Delete", urlaub_leer: "No vacation entered yet.", urlaub_gespeichert: "Vacation saved.", urlaub_geloescht: "Vacation deleted.", urlaub_eingeplant: "Attention: You already have shifts during this time. Please contact the office: ", urlaub_fehler_leer: "Please enter both dates.", urlaub_fehler_reihenfolge: "“To” is before “From”.", urlaub_fehler_zu_lang: "At most one year in a row.", urlaub_fehler_vergangen: "This period is already in the past.", urlaub_fehler: "That didn't work. Please try again.", tag_urlaub: "Vacation", tag_vor_einsatz: "Not started yet", woche_urlaub: "You entered vacation for this week. You don't need to enter anything.", woche_vor_einsatz: "Your job starts on {datum}. You can't enter shifts before that.", fehler_vor_einsatz: "Your job only starts on {datum}.",
     schicht_namen: { FRUEH: "Early", SPAET: "Late", LANG: "Long", BUERO: "Office" },
     heute: "Today", morgen: "Tomorrow", heute_klammer: " (today)", ma_schichten_anzahl: "Shifts: ",
     sprache_titel: "Language", sprache_waehlen: "Choose language", schliessen: "Close",
@@ -1431,6 +1464,7 @@ const UEBERSETZUNGEN = {
     ma_plan_fehler: "Не вдалося завантажити графік. Оновіть сторінку або зверніться до офісу.",
     ma_plan_neu_laden: "Оновити", ma_plan_hinweis: "Щось не так? Повідомте офіс: ", ma_oder: " або ",
     boerse_karte_titel: "Є вільна додаткова зміна", boerse_karte_info: "Її отримає той, хто першим підтвердить.", boerse_btn: "Взяти", boerse_frage_titel: "Точно взяти цю зміну?", boerse_frage_text: "Натиснувши «Так, я прийду», ви твердо погоджуєтеся: вас заплановано, і ви маєте прийти на роботу. Якщо все ж не можете, негайно зателефонуйте в офіс: ", boerse_ja: "Так, я прийду", boerse_abbrechen: "Скасувати", boerse_danke: "Дякуємо! Зміна тепер у розділі «Мій графік».", boerse_vergeben: "На жаль, цю зміну вже взяли.", boerse_zu_spaet: "Ця зміна скоро почнеться, її вже не можна взяти в застосунку.", boerse_schon_eingeplant: "У цей день вас уже заплановано.", boerse_fehler: "Не вдалося. Спробуйте ще раз або зателефонуйте в офіс.", boerse_ok: "OK",
+    ma_btn_urlaub: "Відпустка", urlaub_info_leer: "Відпустку не вказано", urlaub_info_naechster: "Наступна відпустка: ", urlaub_titel: "Моя відпустка", urlaub_hinweis: "Вкажи тут, коли ти не можеш працювати, наприклад відпустку на основній роботі. У цей час ти не отримуєш змін і нічого не мусиш вказувати.", urlaub_von: "З", urlaub_bis: "По", urlaub_speichern: "Зберегти відпустку", urlaub_loeschen: "Видалити", urlaub_leer: "Відпустку ще не вказано.", urlaub_gespeichert: "Відпустку збережено.", urlaub_geloescht: "Відпустку видалено.", urlaub_eingeplant: "Увага: на цей час у тебе вже є зміни. Будь ласка, звернися до офісу: ", urlaub_fehler_leer: "Будь ласка, вкажи обидві дати.", urlaub_fehler_reihenfolge: "«По» раніше, ніж «З».", urlaub_fehler_zu_lang: "Не більше одного року поспіль.", urlaub_fehler_vergangen: "Цей період уже минув.", urlaub_fehler: "Не вдалося. Спробуй ще раз.", tag_urlaub: "Відпустка", tag_vor_einsatz: "До початку роботи", woche_urlaub: "На цей тиждень у тебе вказано відпустку. Нічого не треба вказувати.", woche_vor_einsatz: "Твоя робота починається {datum}. До цього ти не можеш вказувати зміни.", fehler_vor_einsatz: "Твоя робота починається лише {datum}.",
     schicht_namen: { FRUEH: "Рання", SPAET: "Пізня", LANG: "Довга", BUERO: "Офіс" },
     heute: "Сьогодні", morgen: "Завтра", heute_klammer: " (сьогодні)", ma_schichten_anzahl: "Змін: ",
     sprache_titel: "Мова", sprache_waehlen: "Обрати мову", schliessen: "Закрити",
@@ -1494,6 +1528,7 @@ const UEBERSETZUNGEN = {
     ma_plan_fehler: "Plan yüklenemedi. Lütfen sayfayı yenileyin veya ofise bildirin.",
     ma_plan_neu_laden: "Yenile", ma_plan_hinweis: "Bir sorun mu var? Lütfen ofise bildirin: ", ma_oder: " veya ",
     boerse_karte_titel: "Boş ek vardiya", boerse_karte_info: "İlk onaylayan alır.", boerse_btn: "Üstlen", boerse_frage_titel: "Bu vardiyayı kesin olarak üstleniyor musunuz?", boerse_frage_text: "„Evet, geliyorum“ ile kesin söz vermiş olursunuz: Planlandınız ve işe gelmeniz gerekir. Yine de gelemezseniz hemen ofisi arayın: ", boerse_ja: "Evet, geliyorum", boerse_abbrechen: "İptal", boerse_danke: "Teşekkürler! Vardiya artık Planım altında.", boerse_vergeben: "Maalesef bu vardiya başkası tarafından alındı.", boerse_zu_spaet: "Bu vardiya yakında başlıyor, artık uygulamadan alınamaz.", boerse_schon_eingeplant: "Bu gün için zaten planlandınız.", boerse_fehler: "Olmadı. Lütfen tekrar deneyin veya ofisi arayın.", boerse_ok: "Tamam",
+    ma_btn_urlaub: "İzin", urlaub_info_leer: "İzin girilmedi", urlaub_info_naechster: "Sonraki izin: ", urlaub_titel: "İznim", urlaub_hinweis: "Çalışamadığın zamanları buraya gir, örneğin ana işindeki iznini. Bu sürede sana vardiya verilmez ve bir şey girmen gerekmez.", urlaub_von: "Başlangıç", urlaub_bis: "Bitiş", urlaub_speichern: "İzni kaydet", urlaub_loeschen: "Sil", urlaub_leer: "Henüz izin girilmedi.", urlaub_gespeichert: "İzin kaydedildi.", urlaub_geloescht: "İzin silindi.", urlaub_eingeplant: "Dikkat: Bu sürede zaten vardiyan var. Lütfen ofise başvur: ", urlaub_fehler_leer: "Lütfen iki tarihi de gir.", urlaub_fehler_reihenfolge: "„Bitiş“, „Başlangıç“tan önce.", urlaub_fehler_zu_lang: "En fazla bir yıl kesintisiz.", urlaub_fehler_vergangen: "Bu dönem zaten geçmişte kaldı.", urlaub_fehler: "Olmadı. Lütfen tekrar dene.", tag_urlaub: "İzin", tag_vor_einsatz: "Henüz başlamadı", woche_urlaub: "Bu hafta için izin girdin. Bir şey girmen gerekmez.", woche_vor_einsatz: "İşin {datum} tarihinde başlıyor. Ondan önce vardiya giremezsin.", fehler_vor_einsatz: "İşin ancak {datum} tarihinde başlıyor.",
     schicht_namen: { FRUEH: "Sabah", SPAET: "Akşam", LANG: "Uzun", BUERO: "Ofis" },
     heute: "Bugün", morgen: "Yarın", heute_klammer: " (bugün)", ma_schichten_anzahl: "Vardiya: ",
     sprache_titel: "Dil", sprache_waehlen: "Dil seç", schliessen: "Kapat",
@@ -1557,6 +1592,7 @@ const UEBERSETZUNGEN = {
     ma_plan_fehler: "Raspored nije mogao biti učitan. Osvježite stranicu ili se obratite kancelariji.",
     ma_plan_neu_laden: "Osvježi", ma_plan_hinweis: "Nešto nije u redu? Javite kancelariji: ", ma_oder: " ili ",
     boerse_karte_titel: "Slobodna dodatna smjena", boerse_karte_info: "Dobija je ko prvi potvrdi.", boerse_btn: "Preuzmi", boerse_frage_titel: "Sigurno preuzeti ovu smjenu?", boerse_frage_text: "Sa „Da, dolazim“ čvrsto potvrđujete: planirani ste i morate doći na posao. Ako ipak ne možete, odmah nazovite kancelariju: ", boerse_ja: "Da, dolazim", boerse_abbrechen: "Odustani", boerse_danke: "Hvala! Smjena je sada u Moj raspored.", boerse_vergeben: "Nažalost, ova smjena je već preuzeta.", boerse_zu_spaet: "Ova smjena uskoro počinje i više se ne može preuzeti u aplikaciji.", boerse_schon_eingeplant: "Taj dan ste već planirani.", boerse_fehler: "Nije uspjelo. Pokušajte ponovo ili nazovite kancelariju.", boerse_ok: "OK",
+    ma_btn_urlaub: "Godišnji odmor", urlaub_info_leer: "Nema unesenog godišnjeg odmora", urlaub_info_naechster: "Sljedeći godišnji odmor: ", urlaub_titel: "Moj godišnji odmor", urlaub_hinweis: "Ovdje unesi kada ne možeš raditi, npr. godišnji odmor kod tvog glavnog poslodavca. U tom periodu ne dobijaš smjene i ne moraš ništa unositi.", urlaub_von: "Od", urlaub_bis: "Do", urlaub_speichern: "Sačuvaj godišnji odmor", urlaub_loeschen: "Obriši", urlaub_leer: "Još nema unesenog godišnjeg odmora.", urlaub_gespeichert: "Godišnji odmor je sačuvan.", urlaub_geloescht: "Godišnji odmor je obrisan.", urlaub_eingeplant: "Pažnja: U tom periodu već imaš smjene. Molimo javi se kancelariji: ", urlaub_fehler_leer: "Molimo unesi oba datuma.", urlaub_fehler_reihenfolge: "„Do“ je prije „Od“.", urlaub_fehler_zu_lang: "Najviše godinu dana zaredom.", urlaub_fehler_vergangen: "Ovaj period je već prošao.", urlaub_fehler: "Nije uspjelo. Molimo pokušaj ponovo.", tag_urlaub: "Godišnji odmor", tag_vor_einsatz: "Prije početka rada", woche_urlaub: "Za ovu sedmicu imaš unesen godišnji odmor. Ne moraš ništa unositi.", woche_vor_einsatz: "Tvoj rad počinje {datum}. Prije toga ne možeš unositi smjene.", fehler_vor_einsatz: "Tvoj rad počinje tek {datum}.",
     schicht_namen: { FRUEH: "Jutarnja", SPAET: "Večernja", LANG: "Duga", BUERO: "Kancelarija" },
     heute: "Danas", morgen: "Sutra", heute_klammer: " (danas)", ma_schichten_anzahl: "Smjena: ",
     sprache_titel: "Jezik", sprache_waehlen: "Odaberi jezik", schliessen: "Zatvori",
@@ -1620,6 +1656,7 @@ const UEBERSETZUNGEN = {
     ma_plan_fehler: "Raspored nije mogao biti učitan. Osvježite stranicu ili se obratite uredu.",
     ma_plan_neu_laden: "Osvježi", ma_plan_hinweis: "Nešto nije u redu? Javite uredu: ", ma_oder: " ili ",
     boerse_karte_titel: "Slobodna dodatna smjena", boerse_karte_info: "Dobiva je tko prvi potvrdi.", boerse_btn: "Preuzmi", boerse_frage_titel: "Sigurno preuzeti ovu smjenu?", boerse_frage_text: "S „Da, dolazim“ čvrsto potvrđujete: planirani ste i morate doći na posao. Ako ipak ne možete, odmah nazovite ured: ", boerse_ja: "Da, dolazim", boerse_abbrechen: "Odustani", boerse_danke: "Hvala! Smjena je sada u Moj raspored.", boerse_vergeben: "Nažalost, ova smjena je već preuzeta.", boerse_zu_spaet: "Ova smjena uskoro počinje i više se ne može preuzeti u aplikaciji.", boerse_schon_eingeplant: "Taj dan ste već planirani.", boerse_fehler: "Nije uspjelo. Pokušajte ponovno ili nazovite ured.", boerse_ok: "U redu",
+    ma_btn_urlaub: "Godišnji odmor", urlaub_info_leer: "Nema unesenog godišnjeg odmora", urlaub_info_naechster: "Sljedeći godišnji odmor: ", urlaub_titel: "Moj godišnji odmor", urlaub_hinweis: "Ovdje unesi kada ne možeš raditi, npr. godišnji odmor kod svog glavnog poslodavca. U tom razdoblju ne dobivaš smjene i ne moraš ništa unositi.", urlaub_von: "Od", urlaub_bis: "Do", urlaub_speichern: "Spremi godišnji odmor", urlaub_loeschen: "Izbriši", urlaub_leer: "Još nema unesenog godišnjeg odmora.", urlaub_gespeichert: "Godišnji odmor je spremljen.", urlaub_geloescht: "Godišnji odmor je izbrisan.", urlaub_eingeplant: "Pažnja: U tom razdoblju već imaš smjene. Molimo javi se uredu: ", urlaub_fehler_leer: "Molimo unesi oba datuma.", urlaub_fehler_reihenfolge: "„Do“ je prije „Od“.", urlaub_fehler_zu_lang: "Najviše godinu dana zaredom.", urlaub_fehler_vergangen: "Ovo razdoblje je već prošlo.", urlaub_fehler: "Nije uspjelo. Molimo pokušaj ponovno.", tag_urlaub: "Godišnji odmor", tag_vor_einsatz: "Prije početka rada", woche_urlaub: "Za ovaj tjedan imaš unesen godišnji odmor. Ne moraš ništa unositi.", woche_vor_einsatz: "Tvoj rad počinje {datum}. Prije toga ne možeš unositi smjene.", fehler_vor_einsatz: "Tvoj rad počinje tek {datum}.",
     schicht_namen: { FRUEH: "Jutarnja", SPAET: "Večernja", LANG: "Duga", BUERO: "Ured" },
     heute: "Danas", morgen: "Sutra", heute_klammer: " (danas)", ma_schichten_anzahl: "Smjena: ",
     sprache_titel: "Jezik", sprache_waehlen: "Odaberi jezik", schliessen: "Zatvori",
@@ -1683,6 +1720,7 @@ const UEBERSETZUNGEN = {
     ma_plan_fehler: "Raspored nije mogao biti učitan. Osvežite stranicu ili se obratite kancelariji.",
     ma_plan_neu_laden: "Osveži", ma_plan_hinweis: "Nešto nije u redu? Javite kancelariji: ", ma_oder: " ili ",
     boerse_karte_titel: "Slobodna dodatna smena", boerse_karte_info: "Dobija je ko prvi potvrdi.", boerse_btn: "Preuzmi", boerse_frage_titel: "Sigurno preuzeti ovu smenu?", boerse_frage_text: "Sa „Da, dolazim“ čvrsto potvrđujete: planirani ste i morate da dođete na posao. Ako ipak ne možete, odmah pozovite kancelariju: ", boerse_ja: "Da, dolazim", boerse_abbrechen: "Odustani", boerse_danke: "Hvala! Smena je sada u Moj raspored.", boerse_vergeben: "Nažalost, ova smena je već preuzeta.", boerse_zu_spaet: "Ova smena uskoro počinje i više ne može da se preuzme u aplikaciji.", boerse_schon_eingeplant: "Tog dana ste već planirani.", boerse_fehler: "Nije uspelo. Pokušajte ponovo ili pozovite kancelariju.", boerse_ok: "U redu",
+    ma_btn_urlaub: "Godišnji odmor", urlaub_info_leer: "Nema unetog godišnjeg odmora", urlaub_info_naechster: "Sledeći godišnji odmor: ", urlaub_titel: "Moj godišnji odmor", urlaub_hinweis: "Ovde unesi kada ne možeš da radiš, npr. godišnji odmor kod svog glavnog poslodavca. U tom periodu ne dobijaš smene i ne moraš ništa da unosiš.", urlaub_von: "Od", urlaub_bis: "Do", urlaub_speichern: "Sačuvaj godišnji odmor", urlaub_loeschen: "Obriši", urlaub_leer: "Još nema unetog godišnjeg odmora.", urlaub_gespeichert: "Godišnji odmor je sačuvan.", urlaub_geloescht: "Godišnji odmor je obrisan.", urlaub_eingeplant: "Pažnja: U tom periodu već imaš smene. Molimo javi se kancelariji: ", urlaub_fehler_leer: "Molimo unesi oba datuma.", urlaub_fehler_reihenfolge: "„Do“ je pre „Od“.", urlaub_fehler_zu_lang: "Najviše godinu dana zaredom.", urlaub_fehler_vergangen: "Ovaj period je već prošao.", urlaub_fehler: "Nije uspelo. Molimo pokušaj ponovo.", tag_urlaub: "Godišnji odmor", tag_vor_einsatz: "Pre početka rada", woche_urlaub: "Za ovu sedmicu imaš unet godišnji odmor. Ne moraš ništa da unosiš.", woche_vor_einsatz: "Tvoj rad počinje {datum}. Pre toga ne možeš da unosiš smene.", fehler_vor_einsatz: "Tvoj rad počinje tek {datum}.",
     schicht_namen: { FRUEH: "Jutarnja", SPAET: "Večernja", LANG: "Duga", BUERO: "Kancelarija" },
     heute: "Danas", morgen: "Sutra", heute_klammer: " (danas)", ma_schichten_anzahl: "Smena: ",
     sprache_titel: "Jezik", sprache_waehlen: "Izaberi jezik", schliessen: "Zatvori",
@@ -1746,6 +1784,7 @@ const UEBERSETZUNGEN = {
     ma_plan_fehler: "A beosztást nem sikerült betölteni. Kérjük, töltse újra az oldalt, vagy forduljon az irodához.",
     ma_plan_neu_laden: "Újratöltés", ma_plan_hinweis: "Valami nem stimmel? Kérjük, jelezze az irodának: ", ma_oder: " vagy ",
     boerse_karte_titel: "Szabad extra műszak", boerse_karte_info: "Aki először megerősíti, azé.", boerse_btn: "Elvállalom", boerse_frage_titel: "Biztosan elvállalja ezt a műszakot?", boerse_frage_text: "Az „Igen, jövök” gombbal véglegesen vállalja: be van osztva, és be kell jönnie dolgozni. Ha mégsem tud jönni, azonnal hívja az irodát: ", boerse_ja: "Igen, jövök", boerse_abbrechen: "Mégse", boerse_danke: "Köszönjük! A műszak most a Beosztásom alatt látható.", boerse_vergeben: "Sajnos ezt a műszakot már elvitték.", boerse_zu_spaet: "Ez a műszak hamarosan kezdődik, az alkalmazásban már nem vállalható el.", boerse_schon_eingeplant: "Ezen a napon már be van osztva.", boerse_fehler: "Nem sikerült. Kérjük, próbálja újra, vagy hívja az irodát.", boerse_ok: "OK",
+    ma_btn_urlaub: "Szabadság", urlaub_info_leer: "Nincs megadott szabadság", urlaub_info_naechster: "Következő szabadság: ", urlaub_titel: "Szabadságom", urlaub_hinweis: "Itt add meg, mikor nem tudsz dolgozni, például a főmunkahelyeden kivett szabadságod idejét. Ebben az időben nem kapsz műszakot, és nem kell semmit megadnod.", urlaub_von: "Ettől", urlaub_bis: "Eddig", urlaub_speichern: "Szabadság mentése", urlaub_loeschen: "Törlés", urlaub_leer: "Még nincs megadott szabadság.", urlaub_gespeichert: "Szabadság mentve.", urlaub_geloescht: "Szabadság törölve.", urlaub_eingeplant: "Figyelem: Erre az időre már van műszakod. Kérjük, jelezd az irodának: ", urlaub_fehler_leer: "Kérjük, add meg mindkét dátumot.", urlaub_fehler_reihenfolge: "Az „Eddig” korábbi, mint az „Ettől”.", urlaub_fehler_zu_lang: "Legfeljebb egy év egyhuzamban.", urlaub_fehler_vergangen: "Ez az időszak már elmúlt.", urlaub_fehler: "Nem sikerült. Kérjük, próbáld újra.", tag_urlaub: "Szabadság", tag_vor_einsatz: "Még nem kezdtél", woche_urlaub: "Erre a hétre szabadságot adtál meg. Nem kell semmit megadnod.", woche_vor_einsatz: "A munkád kezdete: {datum}. Előtte nem adhatsz meg műszakot.", fehler_vor_einsatz: "A munkád csak ekkor kezdődik: {datum}.",
     schicht_namen: { FRUEH: "Korai", SPAET: "Késői", LANG: "Hosszú", BUERO: "Iroda" },
     heute: "Ma", morgen: "Holnap", heute_klammer: " (ma)", ma_schichten_anzahl: "Műszakok: ",
     sprache_titel: "Nyelv", sprache_waehlen: "Nyelv választása", schliessen: "Bezárás",
@@ -1809,6 +1848,7 @@ const UEBERSETZUNGEN = {
     ma_plan_fehler: "Programul nu a putut fi încărcat. Reîncărcați pagina sau adresați-vă biroului.",
     ma_plan_neu_laden: "Reîncarcă", ma_plan_hinweis: "Ceva nu este în regulă? Anunțați biroul: ", ma_oder: " sau ",
     boerse_karte_titel: "Tură suplimentară liberă", boerse_karte_info: "O primește cine confirmă primul.", boerse_btn: "Preiau", boerse_frage_titel: "Preluați sigur această tură?", boerse_frage_text: "Cu „Da, vin” vă angajați ferm: sunteți planificat și trebuie să veniți la muncă. Dacă totuși nu puteți, sunați imediat la birou: ", boerse_ja: "Da, vin", boerse_abbrechen: "Anulează", boerse_danke: "Mulțumim! Tura apare acum la Programul meu.", boerse_vergeben: "Din păcate, această tură a fost deja luată.", boerse_zu_spaet: "Această tură începe curând și nu mai poate fi preluată în aplicație.", boerse_schon_eingeplant: "Sunteți deja planificat în această zi.", boerse_fehler: "Nu a mers. Încercați din nou sau sunați la birou.", boerse_ok: "OK",
+    ma_btn_urlaub: "Concediu", urlaub_info_leer: "Niciun concediu introdus", urlaub_info_naechster: "Următorul concediu: ", urlaub_titel: "Concediul meu", urlaub_hinweis: "Introdu aici când nu poți lucra, de exemplu concediul de la angajatorul tău principal. În această perioadă nu primești ture și nu trebuie să introduci nimic.", urlaub_von: "De la", urlaub_bis: "Până la", urlaub_speichern: "Salvează concediul", urlaub_loeschen: "Șterge", urlaub_leer: "Încă nu ai introdus niciun concediu.", urlaub_gespeichert: "Concediul a fost salvat.", urlaub_geloescht: "Concediul a fost șters.", urlaub_eingeplant: "Atenție: În această perioadă ai deja ture. Te rugăm să anunți biroul: ", urlaub_fehler_leer: "Te rugăm să introduci ambele date.", urlaub_fehler_reihenfolge: "„Până la” este înainte de „De la”.", urlaub_fehler_zu_lang: "Cel mult un an fără întrerupere.", urlaub_fehler_vergangen: "Această perioadă este deja în trecut.", urlaub_fehler: "Nu a mers. Te rugăm să încerci din nou.", tag_urlaub: "Concediu", tag_vor_einsatz: "Încă nu ai început", woche_urlaub: "Ai introdus concediu pentru săptămâna aceasta. Nu trebuie să introduci nimic.", woche_vor_einsatz: "Activitatea ta începe pe {datum}. Până atunci nu poți introduce ture.", fehler_vor_einsatz: "Activitatea ta începe abia pe {datum}.",
     schicht_namen: { FRUEH: "Dimineață", SPAET: "Seară", LANG: "Lungă", BUERO: "Birou" },
     heute: "Astăzi", morgen: "Mâine", heute_klammer: " (astăzi)", ma_schichten_anzahl: "Ture: ",
     sprache_titel: "Limba", sprache_waehlen: "Alege limba", schliessen: "Închide",
@@ -1872,6 +1912,7 @@ const UEBERSETZUNGEN = {
     ma_plan_fehler: "No se pudo cargar la planificación. Recargue la página o contacte con la oficina.",
     ma_plan_neu_laden: "Recargar", ma_plan_hinweis: "¿Algo no cuadra? Avise a la oficina: ", ma_oder: " o ",
     boerse_karte_titel: "Turno extra disponible", boerse_karte_info: "Se lo queda quien confirme primero.", boerse_btn: "Aceptar turno", boerse_frage_titel: "¿Aceptar este turno en firme?", boerse_frage_text: "Con «Sí, voy» se compromete en firme: está planificado y tiene que venir a trabajar. Si al final no puede, llame enseguida a la oficina: ", boerse_ja: "Sí, voy", boerse_abbrechen: "Cancelar", boerse_danke: "¡Gracias! El turno ya aparece en Mi planificación.", boerse_vergeben: "Lo sentimos, este turno ya está asignado.", boerse_zu_spaet: "Este turno empieza pronto y ya no se puede aceptar en la app.", boerse_schon_eingeplant: "Ya está planificado ese día.", boerse_fehler: "No ha funcionado. Inténtelo de nuevo o llame a la oficina.", boerse_ok: "OK",
+    ma_btn_urlaub: "Vacaciones", urlaub_info_leer: "No hay vacaciones registradas", urlaub_info_naechster: "Próximas vacaciones: ", urlaub_titel: "Mis vacaciones", urlaub_hinweis: "Indica aquí cuándo no puedes trabajar, por ejemplo, tus vacaciones en tu trabajo principal. Durante ese tiempo no recibes turnos y no tienes que indicar nada.", urlaub_von: "Desde", urlaub_bis: "Hasta", urlaub_speichern: "Guardar vacaciones", urlaub_loeschen: "Borrar", urlaub_leer: "Aún no hay vacaciones registradas.", urlaub_gespeichert: "Vacaciones guardadas.", urlaub_geloescht: "Vacaciones borradas.", urlaub_eingeplant: "Atención: ya tienes turnos en ese periodo. Por favor, avisa a la oficina: ", urlaub_fehler_leer: "Por favor, indica las dos fechas.", urlaub_fehler_reihenfolge: "«Hasta» es anterior a «Desde».", urlaub_fehler_zu_lang: "Como máximo un año seguido.", urlaub_fehler_vergangen: "Este periodo ya ha pasado.", urlaub_fehler: "No ha funcionado. Por favor, inténtalo de nuevo.", tag_urlaub: "Vacaciones", tag_vor_einsatz: "Aún sin empezar", woche_urlaub: "Esta semana tienes vacaciones registradas. No tienes que indicar nada.", woche_vor_einsatz: "Tu trabajo empieza el {datum}. Antes no puedes indicar turnos.", fehler_vor_einsatz: "Tu trabajo no empieza hasta el {datum}.",
     schicht_namen: { FRUEH: "Mañana", SPAET: "Tarde", LANG: "Largo", BUERO: "Oficina" },
     heute: "Hoy", morgen: "Mañana", heute_klammer: " (hoy)", ma_schichten_anzahl: "Turnos: ",
     sprache_titel: "Idioma", sprache_waehlen: "Elegir idioma", schliessen: "Cerrar",
@@ -1935,6 +1976,7 @@ const UEBERSETZUNGEN = {
     ma_plan_fehler: "Το πρόγραμμα δεν φορτώθηκε. Ανανεώστε τη σελίδα ή επικοινωνήστε με το γραφείο.",
     ma_plan_neu_laden: "Ανανέωση", ma_plan_hinweis: "Κάτι δεν πάει καλά; Ενημερώστε το γραφείο: ", ma_oder: " ή ",
     boerse_karte_titel: "Ελεύθερη έκτακτη βάρδια", boerse_karte_info: "Την παίρνει όποιος επιβεβαιώσει πρώτος.", boerse_btn: "Αναλαμβάνω", boerse_frage_titel: "Σίγουρα αναλαμβάνετε αυτή τη βάρδια;", boerse_frage_text: "Με το «Ναι, έρχομαι» δεσμεύεστε οριστικά: είστε στο πρόγραμμα και πρέπει να έρθετε στη δουλειά. Αν τελικά δεν μπορείτε, τηλεφωνήστε αμέσως στο γραφείο: ", boerse_ja: "Ναι, έρχομαι", boerse_abbrechen: "Ακύρωση", boerse_danke: "Ευχαριστούμε! Η βάρδια βρίσκεται τώρα στο Το πρόγραμμά μου.", boerse_vergeben: "Δυστυχώς, αυτή η βάρδια έχει ήδη δοθεί.", boerse_zu_spaet: "Αυτή η βάρδια ξεκινά σύντομα και δεν μπορεί πλέον να αναληφθεί από την εφαρμογή.", boerse_schon_eingeplant: "Είστε ήδη στο πρόγραμμα εκείνη την ημέρα.", boerse_fehler: "Δεν πέτυχε. Δοκιμάστε ξανά ή τηλεφωνήστε στο γραφείο.", boerse_ok: "OK",
+    ma_btn_urlaub: "Άδεια", urlaub_info_leer: "Δεν έχει καταχωριστεί άδεια", urlaub_info_naechster: "Επόμενη άδεια: ", urlaub_titel: "Η άδειά μου", urlaub_hinweis: "Γράψε εδώ πότε δεν μπορείς να δουλέψεις, για παράδειγμα την άδειά σου στην κύρια δουλειά σου. Σε αυτό το διάστημα δεν παίρνεις βάρδιες και δεν χρειάζεται να καταχωρίσεις τίποτα.", urlaub_von: "Από", urlaub_bis: "Έως", urlaub_speichern: "Αποθήκευση άδειας", urlaub_loeschen: "Διαγραφή", urlaub_leer: "Δεν έχει καταχωριστεί ακόμη άδεια.", urlaub_gespeichert: "Η άδεια αποθηκεύτηκε.", urlaub_geloescht: "Η άδεια διαγράφηκε.", urlaub_eingeplant: "Προσοχή: Σε αυτό το διάστημα έχεις ήδη βάρδιες. Επικοινώνησε με το γραφείο: ", urlaub_fehler_leer: "Συμπλήρωσε και τις δύο ημερομηνίες.", urlaub_fehler_reihenfolge: "Το «Έως» είναι πριν από το «Από».", urlaub_fehler_zu_lang: "Το πολύ ένας χρόνος συνεχόμενα.", urlaub_fehler_vergangen: "Αυτό το διάστημα έχει ήδη περάσει.", urlaub_fehler: "Δεν πέτυχε. Δοκίμασε ξανά.", tag_urlaub: "Άδεια", tag_vor_einsatz: "Πριν την έναρξη", woche_urlaub: "Έχεις καταχωρίσει άδεια αυτή την εβδομάδα. Δεν χρειάζεται να καταχωρίσεις τίποτα.", woche_vor_einsatz: "Η δουλειά σου ξεκινά στις {datum}. Πριν από αυτό δεν μπορείς να καταχωρίσεις βάρδιες.", fehler_vor_einsatz: "Η δουλειά σου ξεκινά μόλις στις {datum}.",
     schicht_namen: { FRUEH: "Πρωινή", SPAET: "Απογευματινή", LANG: "Μεγάλη", BUERO: "Γραφείο" },
     heute: "Σήμερα", morgen: "Αύριο", heute_klammer: " (σήμερα)", ma_schichten_anzahl: "Βάρδιες: ",
     sprache_titel: "Γλώσσα", sprache_waehlen: "Επιλογή γλώσσας", schliessen: "Κλείσιμο",
@@ -1998,6 +2040,7 @@ const UEBERSETZUNGEN = {
     ma_plan_fehler: "Nie udało się wczytać grafiku. Odśwież stronę lub skontaktuj się z biurem.",
     ma_plan_neu_laden: "Odśwież", ma_plan_hinweis: "Coś się nie zgadza? Zgłoś to w biurze: ", ma_oder: " lub ",
     boerse_karte_titel: "Wolna dodatkowa zmiana", boerse_karte_info: "Dostaje ją ten, kto pierwszy potwierdzi.", boerse_btn: "Biorę", boerse_frage_titel: "Na pewno bierzesz tę zmianę?", boerse_frage_text: "Klikając „Tak, przyjdę”, wiążąco się zgadzasz: jesteś zaplanowany i musisz przyjść do pracy. Jeśli jednak nie możesz, natychmiast zadzwoń do biura: ", boerse_ja: "Tak, przyjdę", boerse_abbrechen: "Anuluj", boerse_danke: "Dziękujemy! Zmiana jest teraz w Mój grafik.", boerse_vergeben: "Niestety, ta zmiana jest już zajęta.", boerse_zu_spaet: "Ta zmiana wkrótce się zaczyna i nie można jej już wziąć w aplikacji.", boerse_schon_eingeplant: "Tego dnia jesteś już zaplanowany.", boerse_fehler: "Nie udało się. Spróbuj ponownie lub zadzwoń do biura.", boerse_ok: "OK",
+    ma_btn_urlaub: "Urlop", urlaub_info_leer: "Brak wpisanego urlopu", urlaub_info_naechster: "Następny urlop: ", urlaub_titel: "Mój urlop", urlaub_hinweis: "Wpisz tutaj, kiedy nie możesz pracować, na przykład urlop u głównego pracodawcy. W tym czasie nie dostajesz zmian i nie musisz nic wpisywać.", urlaub_von: "Od", urlaub_bis: "Do", urlaub_speichern: "Zapisz urlop", urlaub_loeschen: "Usuń", urlaub_leer: "Nie wpisano jeszcze urlopu.", urlaub_gespeichert: "Urlop zapisany.", urlaub_geloescht: "Urlop usunięty.", urlaub_eingeplant: "Uwaga: W tym czasie masz już zaplanowane zmiany. Zgłoś się do biura: ", urlaub_fehler_leer: "Wpisz obie daty.", urlaub_fehler_reihenfolge: "„Do” jest przed „Od”.", urlaub_fehler_zu_lang: "Najwyżej jeden rok bez przerwy.", urlaub_fehler_vergangen: "Ten okres już minął.", urlaub_fehler: "Nie udało się. Spróbuj ponownie.", tag_urlaub: "Urlop", tag_vor_einsatz: "Przed rozpoczęciem pracy", woche_urlaub: "Na ten tydzień masz wpisany urlop. Nie musisz nic wpisywać.", woche_vor_einsatz: "Twoja praca zaczyna się {datum}. Wcześniej nie możesz wpisywać zmian.", fehler_vor_einsatz: "Twoja praca zaczyna się dopiero {datum}.",
     schicht_namen: { FRUEH: "Poranna", SPAET: "Wieczorna", LANG: "Długa", BUERO: "Biuro" },
     heute: "Dziś", morgen: "Jutro", heute_klammer: " (dziś)", ma_schichten_anzahl: "Zmiany: ",
     sprache_titel: "Język", sprache_waehlen: "Wybierz język", schliessen: "Zamknij",
@@ -2534,7 +2577,11 @@ async function wocheLaden() {
     sb.from("availability").select("datum, schicht_id").eq("kw_start_datum", kw),
     // Nachfrist (Migration 0015): vom Admin fuer diese Person kurz geoeffnet.
     // Fehlt die Tabelle noch, kommt ein Fehler zurueck – dann gilt nur die Wochenfrist.
-    sb.from("nachfrist").select("bis").eq("kw_start_datum", kw).maybeSingle()
+    sb.from("nachfrist").select("bis").eq("kw_start_datum", kw).maybeSingle(),
+    // Vertragsbeginn (0022) und Urlaub (0023). Fehlt die Migration noch, kommt ein Fehler: dann ohne Sperre
+    // (der Server prueft ohnehin selbst).
+    sb.from("employees").select("einsatz_ab").eq("personalnummer", zustand.personalnummer || "").maybeSingle(),
+    sb.from("urlaub").select("id, von, bis").order("von")
   ]);
 
   const woche = ergebnisse[0], tage = ergebnisse[1], schichten = ergebnisse[2];
@@ -2559,6 +2606,12 @@ async function wocheLaden() {
     grund: t.grund,
     schichten: (schichtenNachTag[t.datum] || []).filter((s) => s.aktiv)
   }));
+  const einsatz = ergebnisse[6], urlaub = ergebnisse[7];
+  ma.einsatzAb = (einsatz && !einsatz.error && einsatz.data) ? einsatz.data.einsatz_ab || null : null;
+  ma.urlaub = (urlaub && !urlaub.error) ? (urlaub.data || []) : null;   // null = Urlaub gibt es (noch) nicht
+  sperrenAufTage();
+  urlaubInfoSetzen();
+  boerseMaZeichnen();
 
   // Nur Auswahlen behalten, die auch angezeigt werden (aktive Schicht, Tag nicht gesperrt).
   const angezeigt = new Set();
@@ -2670,7 +2723,9 @@ function boerseMaZeichnen() {
   const ziel = $("boerse-ma");
   if (!ziel) return;
   ziel.textContent = "";
-  (ma.boerse || []).forEach((a) => {
+  // Nicht vor dem Einsatzbeginn und nicht im eigenen Urlaub anbieten (der Server sperrt ohnehin)
+  const gesperrt = (d) => (ma.einsatzAb && d < ma.einsatzAb) || (ma.urlaub || []).some((u) => d >= u.von && d <= u.bis);
+  (ma.boerse || []).filter((a) => !gesperrt(a.datum)).forEach((a) => {
     const k = el("div", "boerse-ma-karte");
     k.appendChild(el("strong", "boerse-ma-titel", TEXTE.boerse_karte_titel));
     k.appendChild(el("div", "boerse-ma-zeit", tagBezeichnung(a.datum) + " · " + schichtName(a.schicht_id) + " · " + boerseZeiten(a)));
@@ -2724,7 +2779,10 @@ function boerseDialog(a) {
     ja.disabled = true; nein.disabled = true;
     ja.textContent = TEXTE.laedt;
     const { data, error } = await sb.rpc("boerse_uebernehmen", { p_id: a.id });
-    if (error || !data) boerseDialogMeldung("schlecht", TEXTE.boerse_fehler);
+    const vorEinsatz = error && /Einsatz beginnt erst am (\d{4}-\d{2}-\d{2})/.exec(error.message || "");
+    if (vorEinsatz) boerseDialogMeldung("schlecht", TEXTE.fehler_vor_einsatz.replace("{datum}", deDatum(vorEinsatz[1])));
+    else if (error && /Urlaub/.test(error.message || "")) boerseDialogMeldung("schlecht", TEXTE.tag_urlaub);
+    else if (error || !data) boerseDialogMeldung("schlecht", TEXTE.boerse_fehler);
     else if (data.ok) boerseDialogMeldung("gut", TEXTE.boerse_danke);
     else if (data.grund === "zu_spaet") boerseDialogMeldung("schlecht", TEXTE.boerse_zu_spaet);
     else if (data.grund === "schon_eingeplant") boerseDialogMeldung("schlecht", TEXTE.boerse_schon_eingeplant);
@@ -2903,8 +2961,9 @@ function maAnsicht(name) {
   $("ma-start").classList.toggle("verborgen", name !== "start");
   $("ma-ansicht-planung").classList.toggle("verborgen", name !== "planung");
   $("ma-ansicht-verf").classList.toggle("verborgen", name !== "verf");
+  $("ma-ansicht-urlaub").classList.toggle("verborgen", name !== "urlaub");
   const leiste = $("sendeleiste");
-  if (name === "verf" && zustand.bearbeitbar) zeige(leiste); else verbirg(leiste);
+  if (name === "verf" && zustand.bearbeitbar && !zustand.wocheSperre) zeige(leiste); else verbirg(leiste);
   window.scrollTo({ top: 0 });
 }
 
@@ -2925,6 +2984,11 @@ function maStartAufbauen() {
     else planungZeichnen();
   };
   $("btn-start-verf").onclick      = () => maAnsicht("verf");
+  $("start-urlaub-titel").textContent = TEXTE.ma_btn_urlaub;
+  $("btn-zurueck-urlaub").textContent = TEXTE.ma_zurueck;
+  $("btn-start-urlaub").onclick    = () => { maAnsicht("urlaub"); urlaubMeldung(null); urlaubZeichnen(); };
+  $("btn-zurueck-urlaub").onclick  = () => maAnsicht("start");
+  urlaubInfoSetzen();
   $("btn-zurueck-planung").onclick = () => maAnsicht("start");
   $("btn-zurueck-verf").onclick    = () => maAnsicht("start");
   $("btn-abmelden").textContent = TEXTE.abmelden;
@@ -2983,7 +3047,9 @@ function maAufbauen() {
   // Startseite: Knopf zur Verfuegbarkeit mit Woche und Stand der Abgabe beschriften
   $("start-verf-info").textContent =
     TEXTE.kw_praefix + kwNr.kw + " · " + tagKurz(zustand.kw) + "–" + tagKurz(letzterTag) + " · " +
-    (zustand.abgegebenAm ? TEXTE.ma_abgegeben : TEXTE.ma_offen);
+    (zustand.wocheSperre === "urlaub" ? TEXTE.tag_urlaub
+      : zustand.wocheSperre === "einsatz" ? TEXTE.tag_vor_einsatz
+      : zustand.abgegebenAm ? TEXTE.ma_abgegeben : TEXTE.ma_offen);
 
   if (!zustand.bearbeitbar) {
     verbirg($("schnellwahl"));
@@ -2992,12 +3058,127 @@ function maAufbauen() {
     $("max-plus").disabled  = true;
   }
 
+  verbirg($("ma-meldung"));   // alte Hinweise (z. B. Urlaubswoche nach dem Loeschen) nicht stehen lassen
   if (zustand.abgegebenAm) {
     maMeldung("gut", TEXTE.gespeichert_am + zeitpunktText(zustand.abgegebenAm) + TEXTE.uhr_suffix);
+  }
+  if (zustand.wocheSperre) {
+    maMeldung("info", zustand.wocheSperre === "einsatz"
+      ? TEXTE.woche_vor_einsatz.replace("{datum}", deDatum(ma.einsatzAb))
+      : TEXTE.woche_urlaub);
   }
 
   zeichnen();
   maAnsicht(ma.ansicht);
+}
+
+/* ---------- Vertragsbeginn (0022) und Urlaub (0023) ----------
+   Tage vor dem Einsatzbeginn und Urlaubstage werden wie gesperrte Tage behandelt (nicht waehlbar,
+   eigener Hinweis). Gleiche Regel wie sperrzeiten.js (gesperrt), hier ohne Nachladen fuers Handy.
+   Ist die ganze Woche betroffen, gibt es nichts einzutragen (zustand.wocheSperre). */
+function sperrenAufTage() {
+  zustand.wocheSperre = null;
+  const offen = zustand.tage.filter((t) => !t.gesperrt);
+  for (const t of offen) {
+    const art = (ma.einsatzAb && t.datum < ma.einsatzAb) ? "einsatz"
+      : (ma.urlaub || []).some((u) => t.datum >= u.von && t.datum <= u.bis) ? "urlaub" : null;
+    if (!art) continue;
+    t.gesperrt = true;
+    t.sperre = art;
+  }
+  if (offen.length && offen.every((t) => t.sperre)) {
+    zustand.wocheSperre = offen.some((t) => t.sperre === "einsatz") ? "einsatz" : "urlaub";
+  }
+}
+
+// Kachel "Urlaub": nur sichtbar, wenn die Datenbank Urlaub kennt (Migration 0023)
+function urlaubInfoSetzen() {
+  const knopf = $("btn-start-urlaub");
+  if (!knopf) return;
+  knopf.classList.toggle("verborgen", !Array.isArray(ma.urlaub));
+  if (!Array.isArray(ma.urlaub)) return;
+  const heute = alsIso(new Date());
+  const kommend = ma.urlaub.filter((u) => u.bis >= heute).sort((a, b) => (a.von < b.von ? -1 : 1));
+  $("start-urlaub-info").textContent = kommend.length
+    ? TEXTE.urlaub_info_naechster + tagKurz(kommend[0].von) + "–" + tagKurz(kommend[0].bis)
+    : TEXTE.urlaub_info_leer;
+}
+
+async function urlaubNeuLaden() {
+  const r = await sb.from("urlaub").select("id, von, bis").order("von");
+  ma.urlaub = r.error ? null : (r.data || []);
+  urlaubInfoSetzen();
+}
+
+function urlaubMeldung(art, text) {
+  const m = $("urlaub-meldung");
+  m.textContent = "";
+  if (text) m.appendChild(el("div", "meldung " + art, text));
+}
+
+function urlaubZeichnen() {
+  $("titel-urlaub").textContent = TEXTE.urlaub_titel;
+  $("urlaub-hinweis").textContent = TEXTE.urlaub_hinweis;
+  $("urlaub-von-text").textContent = TEXTE.urlaub_von;
+  $("urlaub-bis-text").textContent = TEXTE.urlaub_bis;
+  const knopf = $("btn-urlaub-speichern");
+  knopf.textContent = TEXTE.urlaub_speichern;
+  knopf.onclick = urlaubSpeichern;
+  const heute = alsIso(new Date());
+  $("urlaub-von").min = heute;
+  $("urlaub-bis").min = heute;
+  $("urlaub-von").onchange = () => { $("urlaub-bis").min = $("urlaub-von").value || heute; };
+  const liste = $("urlaub-liste");
+  liste.textContent = "";
+  const kommend = (ma.urlaub || []).filter((u) => u.bis >= heute);
+  if (!kommend.length) { liste.appendChild(el("p", null, TEXTE.urlaub_leer)); return; }
+  kommend.forEach((u) => {
+    const z = el("div", "urlaub-zeile");
+    const tag = (iso) => WOCHENTAGE[alsDatum(iso).getDay()] + " " + tagKurz(iso);
+    z.appendChild(el("span", null, tag(u.von) + " – " + tag(u.bis)));
+    const b = el("button", "knopf-klein", TEXTE.urlaub_loeschen);
+    b.type = "button";
+    b.onclick = () => urlaubLoeschen(u.id, b);
+    z.appendChild(b);
+    liste.appendChild(z);
+  });
+}
+
+// Gleiche Regeln wie der Server (urlaub_speichern) und sperrzeiten.js (zeitraumPruefen)
+function urlaubPruefen(von, bis, heute) {
+  if (!von || !bis) return "leer";
+  if (bis < von) return "reihenfolge";
+  if (Math.round((alsDatum(bis) - alsDatum(von)) / 86400000) > 365) return "zu_lang";
+  if (bis < heute) return "vergangen";
+  return null;
+}
+
+async function urlaubSpeichern() {
+  const von = $("urlaub-von").value, bis = $("urlaub-bis").value;
+  const fehler = urlaubPruefen(von, bis, alsIso(new Date()));
+  if (fehler) { urlaubMeldung("schlecht", TEXTE["urlaub_fehler_" + fehler]); return; }
+  const knopf = $("btn-urlaub-speichern");
+  knopf.disabled = true;
+  const r = await sb.rpc("urlaub_speichern", { p_von: von, p_bis: bis });
+  knopf.disabled = false;
+  if (r.error) { console.warn("urlaub_speichern:", r.error.message); urlaubMeldung("schlecht", TEXTE.urlaub_fehler); return; }
+  $("urlaub-von").value = "";
+  $("urlaub-bis").value = "";
+  await urlaubNeuLaden();
+  urlaubZeichnen();
+  const eingeplant = r.data && Number(r.data.eingeplant) > 0;
+  urlaubMeldung(eingeplant ? "schlecht" : "gut", eingeplant ? TEXTE.urlaub_eingeplant + TEXTE.ma_telefon : TEXTE.urlaub_gespeichert);
+  wocheLaden();   // Verfuegbarkeit neu: Urlaubstage sind jetzt gesperrt
+}
+
+async function urlaubLoeschen(id, knopf) {
+  knopf.disabled = true;
+  const r = await sb.rpc("urlaub_loeschen", { p_id: id });
+  if (r.error) { knopf.disabled = false; console.warn("urlaub_loeschen:", r.error.message); urlaubMeldung("schlecht", TEXTE.urlaub_fehler); return; }
+  await urlaubNeuLaden();
+  urlaubZeichnen();
+  urlaubMeldung("gut", TEXTE.urlaub_geloescht);
+  wocheLaden();
 }
 
 function maMeldung(art, text) {
@@ -3032,7 +3213,8 @@ function zeichnen() {
     karte.appendChild(kopf);
 
     if (tag.gesperrt) {
-      karte.appendChild(el("div", "sperrhinweis", tag.grund || TEXTE.tag_gesperrt));
+      karte.appendChild(el("div", "sperrhinweis", tag.sperre === "einsatz" ? TEXTE.tag_vor_einsatz
+        : tag.sperre === "urlaub" ? TEXTE.tag_urlaub : (tag.grund || TEXTE.tag_gesperrt)));
       behaelter.appendChild(karte);
       continue;
     }
@@ -3093,6 +3275,13 @@ function zeichnen() {
   $("btn-senden").classList.toggle("rot", nein);
 
   $("btn-senden").disabled = !zustand.bearbeitbar;
+
+  // Ganze Woche vor dem Vertragsbeginn oder im Urlaub: nichts einzutragen
+  if (zustand.wocheSperre) {
+    ["btn-kann-nicht", "nein-box", "schnellwahl", "karte-max", "summe-box"].forEach((id) => $(id).classList.add("verborgen"));
+    behaelter.classList.add("ausgegraut");
+    $("btn-senden").disabled = true;
+  }
 }
 
 /* ---------------------------------------------------------------------
@@ -3238,6 +3427,12 @@ async function senden() {
   if (error) {
     knopf.disabled = false;
     const txt = error.message || "";
+    const vorEinsatz = /Einsatz beginnt erst am (\d{4}-\d{2}-\d{2})/.exec(txt);
+    if (vorEinsatz) {
+      maMeldung("schlecht", TEXTE.fehler_vor_einsatz.replace("{datum}", deDatum(vorEinsatz[1])));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
     // Rohe Datenbanktexte nicht anzeigen (nur in die Konsole).
     if (txt.indexOf("Abgabefrist") < 0) console.warn("abgabe_speichern:", txt);
     maMeldung("schlecht", txt.indexOf("Abgabefrist") >= 0
@@ -3923,8 +4118,11 @@ async function adminStatusLaden() {
     sb.from("submissions").select("personalnummer").eq("kw_start_datum", kw),
     sb.from("planung_stand").select("kw_start_datum, aktualisiert_am, anzahl").in("kw_start_datum", kws),
     sb.from("planung").select("kw_start_datum, personalnummer").in("kw_start_datum", kws),
-    sb.from("app_dateien").select("schluessel, dateiname, aktualisiert_am, version")
+    sb.from("app_dateien").select("schluessel, dateiname, aktualisiert_am, version"),
+    sb.from("week_days").select("datum, gesperrt").eq("kw_start_datum", kw)
   ]);
+  let sperren = null;
+  try { sperren = await sperrenLaden(kw); } catch (e) { console.warn("sperrenLaden:", e.message); }
   for (const teil of r) {
     if (teil.error) {
       if (/version/i.test(teil.error.message || "")) {
@@ -3944,7 +4142,11 @@ async function adminStatusLaden() {
   const woche = admin.wochen.find((w) => w.kw_start_datum === kw) || null;
   const status = {
     kw: kw, heute: heute, aktive: aktive,
-    abgegeben: aktive.filter((pn) => abgaben.has(pn)).length,
+    // Ganze Woche Urlaub oder vor dem Einsatzbeginn zaehlt wie abgegeben (nichts einzutragen)
+    abgegeben: (() => {
+      const frei = wocheFreiMap(aktive, r[5].data || [], sperren, stammProfile);
+      return aktive.filter((pn) => abgaben.has(pn) || frei[pn]).length;
+    })(),
     frist: woche ? woche.abgabefrist : null,
     stand: stand, zeilen: zeilen,
     vorlage: dateien.dispo_vorlage || null,
@@ -4670,7 +4872,8 @@ async function boerseDatenHolen(kw) {
     kw: kw, angebote: angebote, berechtigt: berechtigt,
     planung: r[1].data || [], aenderungen: r[2].data || [], stand: (r[3].data || [])[0] || null,
     schichten: (r[4].data || []).filter((s) => s.aktiv), aktive: (r[5].data || []).map((e) => e.personalnummer),
-    verfuegbar: r[6].data || []
+    verfuegbar: r[6].data || [],
+    sperren: await sperrenLaden(kw)   // Vertragsbeginn (0022) und Urlaub (0023)
   };
 }
 
@@ -5177,7 +5380,8 @@ function adminBoerse(ziel) {
   const freigebenFragen = (nachElement, p) => {
     const alt = box.querySelector(".boerse-frage");
     if (alt) alt.remove();
-    const passend = B.kandidaten({ datum: p.datum, schicht_id: p.schicht_id, verfuegbar: d.verfuegbar, planung: d.planung, aktive: d.aktive, ausser: p.personalnummer });
+    const passend = B.kandidaten({ datum: p.datum, schicht_id: p.schicht_id, verfuegbar: d.verfuegbar, planung: d.planung, aktive: d.aktive, ausser: p.personalnummer,
+      sperren: sperrenMitProfil(d.sperren, stammProfile) });
     const panel = el("div", "boerse-frage");
     panel.appendChild(el("strong", null, (p.personalnummer ? "Schicht von " + boerseName(p.personalnummer) : "Zusatzschicht") + " freigeben?"));
     panel.appendChild(el("p", null, boerseTag(p.datum) + " · " + zeitText(p) + " · " + schichtName(p)));
@@ -6504,6 +6708,12 @@ function adminMitarbeiter(ziel) {
     }
     if (inhalt) await namenSpeichern(inhalt, nach, !!lohn);
     if (gelesenInfo.ohnePw && ohnePwPlan) await ohnePwZugaenge(ohnePwPlan, cbAnlegen ? cbAnlegen.cb.checked : false, nach);
+    if (inhalt && tresor.zustand === "offen") {
+      const ea = await einsatzAbAbgleichen(inhalt.profile);
+      nach.appendChild(el("div", "meldung " + (ea.ok ? "gut" : "schlecht"), ea.ok
+        ? "✓ Startdaten („Einsatz von“) für die App-Sperre abgeglichen: " + ea.anzahl + " geändert."
+        : "⚠ Startdaten nicht abgeglichen (" + ea.fehler + ") – unter Mitarbeiter auf „Startdaten abgleichen“ tippen."));
+    }
     if (!inhalt && gelesenProfile && tresor.zustand !== "offen") {
       nach.appendChild(el("div", "meldung info", "Namen" + (lohn ? " und Lohndaten" : "") + " wurden NICHT gespeichert, weil der Tresor nicht offen ist. " +
         "Später: Tresor öffnen und die Datei (am besten ohne Passwortspalte) erneut einspielen."));
@@ -6648,6 +6858,19 @@ async function profilInTresorSpeichern(profil, lohn) {
   admin.status = null;
 }
 
+// "Einsatz von" als Sperre auf den Server (employees.einsatz_ab, Migration 0022). Nur Personalnummer und Datum.
+// profile: Liste von Profilen; ohne Angabe alle aus dem Tresor. Rueckgabe { ok, anzahl } oder { ok: false, fehler }.
+async function einsatzAbAbgleichen(profile) {
+  const liste = (profile || Object.keys(stammProfile).map((pn) => stammProfile[pn]))
+    .filter((p) => p && p.personalnummer)
+    .map((p) => ({ personalnummer: p.personalnummer, einsatz_ab: p.einsatz_von || null }));
+  if (!liste.length) return { ok: true, anzahl: 0 };
+  const r = await sb.rpc("einsatz_ab_setzen", { p_eintraege: liste });
+  if (r.error) { console.warn("einsatz_ab_setzen:", r.error.message); return { ok: false, fehler: r.error.message }; }
+  admin.status = null;
+  return { ok: true, anzahl: Number(r.data) || 0 };
+}
+
 // Startpasswoerter einmalig anzeigen (eine oder mehrere Personen), mit WhatsApp-Text zum Kopieren
 function startpasswortAnzeige(box, eintraege, titel) {
   box.textContent = "";
@@ -6722,7 +6945,7 @@ function mitarbeiterVerwaltung(ziel) {
   suche.placeholder = "Name oder Personalnummer suchen";
   suche.className = "nf-suche";
   const filter = document.createElement("select");
-  [["aktiv", "Aktive"], ["entfernt", "Entfernte"], ["alle", "Alle"]].forEach((f) => {
+  [["aktiv", "Aktive"], ["ohne_start", "Ohne „Einsatz von“"], ["entfernt", "Entfernte"], ["alle", "Alle"]].forEach((f) => {
     const o = document.createElement("option"); o.value = f[0]; o.textContent = f[1]; filter.appendChild(o);
   });
   leiste.appendChild(suche); leiste.appendChild(filter);
@@ -6745,11 +6968,14 @@ function mitarbeiterVerwaltung(ziel) {
   ziel.appendChild(karte);
 
   let zugaenge = null;   // Map pn -> aktiv
+  let einsatzDb = null;  // Map pn -> einsatz_ab in der Datenbank (0022); null = Spalte fehlt noch
   const zeigeMeldung = (art, text) => { meldung.textContent = ""; if (text) meldung.appendChild(el("div", "meldung " + art, text)); };
   const nameOder = (pn) => (stammProfile[pn] && stammProfile[pn].name) ? stammProfile[pn].name : "Nr. " + pn;
 
   const laden = async () => {
-    const r = await sb.from("employees").select("personalnummer, aktiv");
+    let r = await sb.from("employees").select("personalnummer, aktiv, einsatz_ab");
+    if (r.error) { einsatzDb = null; r = await sb.from("employees").select("personalnummer, aktiv"); }
+    else einsatzDb = new Map((r.data || []).map((e) => [e.personalnummer, e.einsatz_ab || null]));
     if (r.error) { zeigeMeldung("schlecht", "Mitarbeiter konnten nicht geladen werden: " + r.error.message); return; }
     zugaenge = new Map((r.data || []).map((e) => [e.personalnummer, !!e.aktiv]));
     zeichnen();
@@ -6763,11 +6989,37 @@ function mitarbeiterVerwaltung(ziel) {
     const f = filter.value;
     const status = (pn) => (zugaenge.has(pn) ? (zugaenge.get(pn) ? "aktiv" : "entfernt") : "ohne");
     const zeilen = Array.from(alle)
-      .filter((pn) => f === "alle" || (f === "aktiv" ? status(pn) === "aktiv" : status(pn) !== "aktiv"))
+      .filter((pn) => f === "alle" || (f === "aktiv" ? status(pn) === "aktiv"
+        : f === "ohne_start" ? status(pn) === "aktiv" && !(stammProfile[pn] && stammProfile[pn].einsatz_von)
+        : status(pn) !== "aktiv"))
       .filter((pn) => !s || pn.toLowerCase().indexOf(s) >= 0 || nameOder(pn).toLowerCase().indexOf(s) >= 0)
       .sort((a, b) => nameOder(a).localeCompare(nameOder(b), "de"));
     const zahl = Array.from(zugaenge.values()).filter((a) => a).length;
     liste.appendChild(el("p", "hinweisbox", zahl + " aktive Zugänge · " + (zugaenge.size - zahl) + " entfernt" + (zeilen.length ? "" : " · niemand gefunden")));
+    if (offen) {
+      // Vertragsbeginn (Entscheidung Max 2026-12-02): Liste zum Nachtragen und Abgleich mit der App-Sperre
+      const aktivePns = Array.from(zugaenge.keys()).filter((pn) => zugaenge.get(pn));
+      const ohneStart = aktivePns.filter((pn) => !(stammProfile[pn] && stammProfile[pn].einsatz_von));
+      if (ohneStart.length) liste.appendChild(el("div", "meldung info", "⚠ " + ohneStart.length + " aktive ohne „Einsatz von“ (Filter „Ohne „Einsatz von““). " +
+        "Ohne Datum gibt es keine Sperre vor Vertragsbeginn."));
+      if (einsatzDb === null) {
+        liste.appendChild(el("div", "meldung info", "Die Datenbank kennt das Startdatum noch nicht (Migration 0022 ausführen). Bis dahin sperrt nur die Auto-Planung."));
+      } else {
+        const abweichend = aktivePns.filter((pn) => stammProfile[pn] &&
+          (stammProfile[pn].einsatz_von || null) !== (einsatzDb.get(pn) || null));
+        if (abweichend.length) {
+          const box = el("div", "meldung schlecht", "⚠ " + abweichend.length + " Startdaten sind noch nicht in der App-Sperre. ");
+          const bAb = kleinerKnopf("Startdaten abgleichen", async () => {
+            bAb.disabled = true; bAb.textContent = TEXTE.laedt;
+            const ea = await einsatzAbAbgleichen();
+            zeigeMeldung(ea.ok ? "gut" : "schlecht", ea.ok ? "✓ Startdaten abgeglichen: " + ea.anzahl + " geändert." : "Startdaten nicht abgeglichen: " + ea.fehler);
+            await laden();
+          });
+          box.appendChild(bAb);
+          liste.appendChild(box);
+        }
+      }
+    }
     zeilen.forEach((pn) => {
       const p = stammProfile[pn];
       const st = status(pn);
@@ -6779,6 +7031,7 @@ function mitarbeiterVerwaltung(ziel) {
       if (p) teile.push(p.kategorie === "teilzeit" ? "Teilzeit" : "Minijob");
       if (p && p.fahrgemeinschaft) teile.push("Fahrgemeinschaft " + p.fahrgemeinschaft);
       if (p && (p.einsatz_von || p.einsatz_bis)) teile.push("Einsatz " + (p.einsatz_von ? deDatum(p.einsatz_von) : "…") + " – " + (p.einsatz_bis ? deDatum(p.einsatz_bis) : "…"));
+      if (offen && st === "aktiv" && !(p && p.einsatz_von)) teile.push("⚠ Einsatz von fehlt");
       if (st === "entfernt") teile.push("entfernt");
       if (st === "ohne") teile.push("ohne Zugang");
       if (st === "aktiv" && admin.pushStatus && admin.pushStatus.has(pn)) teile.push("🔔 Push an");
@@ -6827,6 +7080,9 @@ function mitarbeiterVerwaltung(ziel) {
           if (!res.ok) { zeigeMeldung("schlecht", "Nicht freigeschaltet: " + [].concat(res.fehler || "Fehler").join(" ")); bA.disabled = false; return; }
           admin.status = null;
           zeigeMeldung(null);
+          // Startdatum gleich in die App-Sperre (entfernte Zugaenge gleicht der Server nie ab)
+          const ea = p ? await einsatzAbAbgleichen([p]) : { ok: true };
+          if (!ea.ok) zeigeMeldung("schlecht", "⚠ Startdatum nicht in der App-Sperre (" + ea.fehler + "). Unten auf „Startdaten abgleichen“ tippen.");
           startpasswortAnzeige(pwBox, [{ pn: pn, name: p && p.name, pw: pw }], "✓ Zugang für " + nameOder(pn) + " freigeschaltet");
           await laden();
         };
@@ -6944,13 +7200,16 @@ function mitarbeiterVerwaltung(ziel) {
         }
         try {
           await profilInTresorSpeichern(profil, lohn);
+          const ea = await einsatzAbAbgleichen([profil]);
+          if (!ea.ok) zeigeMeldung("schlecht", "⚠ Profil gespeichert, aber das Startdatum ist NICHT in der App-Sperre (" + ea.fehler +
+            "). Später unten auf „Startdaten abgleichen“ tippen.");
         } catch (e) {
           if (neu) { zeigeMeldung("schlecht", "Zugang ist angelegt, aber Name und Profil wurden NICHT gespeichert: " + String(e.message || e) +
             " – bitte in der Liste bei Nr. " + nr + " auf „Bearbeiten“ tippen und erneut speichern."); formBox.textContent = ""; await laden(); return; }
           throw e;
         }
         formBox.textContent = "";
-        if (!neu) zeigeMeldung("gut", "✓ " + profil.name + " gespeichert.");
+        if (!neu && !meldung.querySelector(".schlecht")) zeigeMeldung("gut", "✓ " + profil.name + " gespeichert.");
         await laden();
       } catch (e) {
         bSpeichern.disabled = false; bSpeichern.textContent = neu ? "Anlegen und Startpasswort erzeugen" : "Speichern";
@@ -7086,6 +7345,74 @@ function lohnVorschauDaten(stand, profile, alt) {
     z.verloren.push({ pn: pn, grund: p.kategorie !== "minijob" ? "jetzt Teilzeit" : "„Abgerechnet bis“ leer" });
   });
   return z;
+}
+
+// Vertragsbeginn aus der Datenbank (employees.einsatz_ab, 0022) und Urlaub (0023), Rechenregeln in sperrzeiten.js.
+// Fehlt eine Migration noch, bleibt der Teil leer (fehlt: true) – die App laeuft dann wie bisher.
+async function sperrenLaden(kw) {
+  await skriptLaden("sperrzeiten.js");
+  if (!window.Sperrzeiten || typeof window.Sperrzeiten.filtern !== "function") {
+    throw new Error("sperrzeiten.js konnte nicht geladen werden. Bitte die Seite neu laden (Strg+F5).");
+  }
+  const ende = addTage(kw, 6);
+  const r = await Promise.all([
+    sb.from("employees").select("personalnummer, einsatz_ab"),
+    sb.from("urlaub").select("personalnummer, von, bis")
+  ]);
+  const einsatzAb = {};
+  if (!r[0].error) (r[0].data || []).forEach((e) => { if (e.einsatz_ab) einsatzAb[e.personalnummer] = e.einsatz_ab; });
+  const urlaub = r[1].error ? [] : (r[1].data || []).filter((u) => u.von <= ende && u.bis >= kw);
+  return { einsatzAb: einsatzAb, urlaub: urlaub, fehlt: !!(r[0].error || r[1].error) };
+}
+
+// Sperre aus der Datenbank plus "Einsatz von" aus dem Profil (das spaetere Datum gilt)
+function sperrenMitProfil(sperren, profile) {
+  const ab = Object.assign({}, (sperren && sperren.einsatzAb) || {});
+  Object.keys(profile || {}).forEach((pn) => {
+    const v = profile[pn] && profile[pn].einsatz_von;
+    if (v && (!ab[pn] || v > ab[pn])) ab[pn] = v;
+  });
+  return { einsatzAb: ab, urlaub: (sperren && sperren.urlaub) || [] };
+}
+
+// Wer hat in der Woche nichts einzutragen? pn -> "einsatz" (ganze Woche vor dem Start) | "urlaub" (ganze Woche Urlaub)
+function wocheFreiMap(pns, tage, sperren, profile) {
+  const m = {};
+  if (!sperren || !window.Sperrzeiten) return m;
+  const sp = sperrenMitProfil(sperren, profile);
+  const offen = (tage || []).filter((t) => !t.gesperrt).map((t) => t.datum);
+  (pns || []).forEach((pn) => {
+    if (window.Sperrzeiten.wocheVorEinsatz(pn, offen, sp.einsatzAb)) m[pn] = "einsatz";
+    else if (window.Sperrzeiten.wocheGanzUrlaub(pn, offen, sp.urlaub)) m[pn] = "urlaub";
+  });
+  return m;
+}
+
+// Was der Solver sehen darf: Einsatzzeitraum laut Profil (einsatzFiltern) und Sperren aus der Datenbank
+function planVerfuegbar(d, profile) {
+  const v = einsatzFiltern(d.verfuegbar, profile).verfuegbar;
+  return d.sperren && window.Sperrzeiten ? window.Sperrzeiten.filtern(v, sperrenMitProfil(d.sperren, profile)).verfuegbar : v;
+}
+
+// Zusatz-Hinweise fuer Schritt 2: Urlaub, Startdatum aus der Datenbank, fehlendes "Einsatz von"
+function sperrHinweise(d, profile) {
+  const zeilen = [];
+  const korrektur = " (stimmt das nicht: unter Mitarbeiter bei der Person auf „Bearbeiten“ tippen)";
+  if (d.sperren && d.sperren.fehlt) zeilen.push("Hinweis: Die Datenbank kennt Startdatum oder Urlaub noch nicht (Migration 0022/0023 ausführen).");
+  if (d.sperren && window.Sperrzeiten) {
+    const v = einsatzFiltern(d.verfuegbar, profile).verfuegbar;
+    const b = window.Sperrzeiten.filtern(v, sperrenMitProfil(d.sperren, profile)).betroffen;
+    Object.keys(b).forEach((pn) => {
+      if (b[pn].einsatz) zeilen.push(nameVon(pn) + ": Einsatz beginnt erst am " + tagKurz(b[pn].einsatzAb) + " – vorher nicht eingeplant" + korrektur);
+      if (b[pn].urlaub) zeilen.push(nameVon(pn) + ": Urlaub eingetragen – an diesen Tagen nicht eingeplant");
+    });
+  }
+  // Entscheidung Max 2026-12-02: ohne "Einsatz von" wird weiter geplant, Max traegt nach
+  new Set(d.verfuegbar.map((v) => v.personalnummer)).forEach((pn) => {
+    const p = profile[pn];
+    if (p && !p.einsatz_von) zeilen.push(nameVon(pn) + ": ⚠ „Einsatz von“ fehlt im Profil – keine Sperre vor Vertragsbeginn" + korrektur);
+  });
+  return zeilen;
 }
 
 // Einsatzzeitraum laut Stammliste (Profil einsatz_von/einsatz_bis, fuer ALLE Kategorien): Verfuegbarkeiten an Tagen
@@ -7829,6 +8156,14 @@ function planungVorschau(ziel, dispo, stamm, zugaenge, bisher) {
   const skipBox = el("div", "meldung schlecht");
   skipBox.style.whiteSpace = "pre-line";
   ziel.appendChild(skipBox);
+  // Vertragsbeginn und Urlaub (Entscheidung Max 2026-12-02): nur Warnung, die Dispo ist die Ausnahme
+  const sperrBox = el("div", "meldung schlecht");
+  sperrBox.style.whiteSpace = "pre-line";
+  sperrBox.style.display = "none";
+  ziel.appendChild(sperrBox);
+  let dispoSperren = null;
+  sperrenLaden(kw).then((sp) => { dispoSperren = sp; aktualisieren(); })
+    .catch((e) => { sperrBox.style.display = ""; sperrBox.textContent = "Sperren (Startdatum/Urlaub) konnten nicht geprüft werden: " + String(e.message || e); });
 
   const mache = (text) => {
     const l = el("label");
@@ -7903,6 +8238,22 @@ function planungVorschau(ziel, dispo, stamm, zugaenge, bisher) {
     skipBox.textContent = skipTexte.length
       ? "Diese Personen bekommen KEINE Planung in der App:\n" + skipTexte.join("\n")
       : "";
+    if (dispoSperren && window.Sperrzeiten) {
+      const sp = sperrenMitProfil(dispoSperren, stammProfile);
+      const sperrTexte = [];
+      for (const z of zeilen) {
+        const pn = z.sel.value;
+        if (pn === "?" || pn === "-") continue;
+        z.eintraege.forEach((e) => {
+          const art = window.Sperrzeiten.gesperrt(pn, e.datum, sp);
+          if (!art) return;
+          z.tr.className = "status-nein";
+          sperrTexte.push("• " + z.name + ": " + schichtText(e) + (art === "einsatz" ? " – vor Einsatzbeginn (" + tagKurz(sp.einsatzAb[pn]) + ")" : " – Urlaub eingetragen"));
+        });
+      }
+      sperrBox.textContent = sperrTexte.length ? "⚠ Achtung: Diese Schichten liegen vor dem Einsatzbeginn oder im Urlaub:\n" + sperrTexte.join("\n") : "";
+      sperrBox.style.display = sperrTexte.length ? "" : "none";
+    }
     skipBox.style.display = skipTexte.length ? "" : "none";
     cbSkip.parentNode.style.display = skipTexte.length ? "block" : "none";
 
@@ -8511,10 +8862,10 @@ function minijobLeiste(ziel, lage) {
 // Schritt 2: wer laut Stammliste in dieser Woche (teilweise) nicht eingeplant wird – Einsatzzeitraum oder
 // beendeter Minijob-Vertrag. Dieselbe Filterregel (einsatzFiltern) wie in autoBerechnen.
 function einsatzLeiste(ziel, lage) {
-  const zeilen = einsatzHinweise(auto.d.verfuegbar, auto.profile, lage);
+  const zeilen = einsatzHinweise(auto.d.verfuegbar, auto.profile, lage).concat(sperrHinweise(auto.d, auto.profile));
   if (!zeilen.length) return;
   const box = el("div", "meldung info");
-  box.appendChild(el("b", null, "Laut Stammliste nicht (ganz) eingeplant (" + zeilen.length + ")"));
+  box.appendChild(el("b", null, "Nicht (ganz) eingeplant oder zu prüfen (" + zeilen.length + ")"));
   const ul = el("ul");
   ul.style.margin = "4px 0";
   zeilen.forEach((t) => ul.appendChild(el("li", null, t)));
@@ -8534,7 +8885,9 @@ function bedarfKurz() {
 function abgabenAbschnitt(ziel, d) {
   const abgegeben = new Set(d.abgaben.map((a) => a.personalnummer));
   const liste = d.mitarbeiter.slice();
-  const anzahl = liste.filter((pn) => abgegeben.has(pn)).length;
+  // Ganze Woche Urlaub oder vor dem Einsatzbeginn: muss nichts abgeben, zaehlt wie abgegeben (wie auf der Startseite)
+  const frei = wocheFreiMap(liste, d.tage, d.sperren, auto.profile);
+  const anzahl = liste.filter((pn) => abgegeben.has(pn) || frei[pn]).length;
   const woche = admin.wochen.find((w) => w.kw_start_datum === admin.kw);
   const kopf = el("p");
   kopf.appendChild(el("b", null, String(anzahl)));
@@ -8544,10 +8897,14 @@ function abgabenAbschnitt(ziel, d) {
   ziel.appendChild(kopf);
   if (!liste.length) { ziel.appendChild(el("p", null, TEXTE.admin_keine_ma)); return; }
   const nameOder = (pn) => (auto.profile[pn] && auto.profile[pn].name) ? auto.profile[pn].name : "Nr. " + pn;
-  const fehlend = liste.filter((pn) => !abgegeben.has(pn));
+  const fehlend = liste.filter((pn) => !abgegeben.has(pn) && !frei[pn]);
   const dF = el("details", "block");
   dF.appendChild(el("summary", null, "Wer fehlt (" + fehlend.length + ")"));
   const namenListe = (l) => l.map(nameOder).sort((a, b) => a.localeCompare(b, "de")).join(", ") || "–";
+  const freiListe = liste.filter((pn) => !abgegeben.has(pn) && frei[pn]);
+  if (freiListe.length) {
+    dF.appendChild(el("div", null, "Urlaub oder noch kein Einsatz – müssen nichts abgeben (" + freiListe.length + "): " + namenListe(freiListe)));
+  }
   if (admin.pushStatus) {
     // Push (0017): wer automatisch erinnert wird und wen Max per WhatsApp anschreiben muss
     const ohnePush = fehlend.filter((pn) => !admin.pushStatus.has(pn));
@@ -8585,8 +8942,9 @@ function abgabenAbschnitt(ziel, d) {
     tr.appendChild(el("td", null, KATEGORIE_TEXT[pr.kategorie] || "–"));
     const zeit = zeitNach[pn];
     const nachgereicht = zeit && woche && woche.abgabefrist && new Date(zeit) > new Date(woche.abgabefrist);
-    tr.appendChild(el("td", zeit ? "status-ja" : "status-nein",
-      zeit ? "✓ " + zeitpunktText(zeit) + (nachgereicht ? " (nachgereicht)" : "") : "✗ " + TEXTE.admin_fehlt));
+    tr.appendChild(el("td", zeit ? "status-ja" : frei[pn] ? null : "status-nein",
+      zeit ? "✓ " + zeitpunktText(zeit) + (nachgereicht ? " (nachgereicht)" : "")
+        : frei[pn] === "urlaub" ? "– Urlaub" : frei[pn] === "einsatz" ? "– noch kein Einsatz" : "✗ " + TEXTE.admin_fehlt));
     tbody.appendChild(tr);
   });
   tab.appendChild(tbody);
@@ -8920,7 +9278,8 @@ function autoBerechnen() {
     auto.verfSet = new Set();
     // Einsatzzeitraum laut Stammliste (fuer alle): Tage ausserhalb fallen vor dem Solver weg – auch in der
     // Handkorrektur (verfSet) und in pruefe() gelten sie damit als "nicht verfuegbar". Hinweis steht in Schritt 2.
-    einsatzFiltern(d.verfuegbar, auto.profile).verfuegbar.forEach((v) => {
+    // Dazu Vertragsbeginn aus der Datenbank und Urlaub (planVerfuegbar, Entscheidung Max 2026-12-02).
+    planVerfuegbar(d, auto.profile).forEach((v) => {
       if (!verf.has(v.personalnummer)) verf.set(v.personalnummer, []);
       verf.get(v.personalnummer).push({ datum: v.datum, schicht_id: v.schicht_id });
       auto.verfSet.add(v.personalnummer + "|" + v.datum + "|" + v.schicht_id);
@@ -9505,7 +9864,8 @@ async function exportDatenHolen(kw) {
     schichten:   r[1].data || [],
     mitarbeiter: (r[2].data || []).map((m) => m.personalnummer),
     abgaben:     r[3].data || [],
-    verfuegbar:  (r[4].data || []).filter((v) => sichtbar.has(schluessel(v.datum, v.schicht_id)))
+    verfuegbar:  (r[4].data || []).filter((v) => sichtbar.has(schluessel(v.datum, v.schicht_id))),
+    sperren:     await sperrenLaden(kw)   // Vertragsbeginn (0022) und Urlaub (0023)
   };
 }
 

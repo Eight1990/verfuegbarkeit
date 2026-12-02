@@ -31,7 +31,7 @@ while ((m = re.exec(html)) !== null) {
   const zeilenVorher = vorher.split("\n").length - 1;
   pruefe("index.html <script> Nr. " + nr, m[1], zeilenVorher);
 }
-["tresor.js", "planung-solver.js", "dispo-export.js", "minijob.js", "schichtboerse.js", "zuep.js", "sw.js", "tests/vorschau.js", "tests/synthetisch.js", "tests/push.test.js", "tests/pwa.test.js"].forEach((f) => {
+["tresor.js", "planung-solver.js", "dispo-export.js", "minijob.js", "schichtboerse.js", "zuep.js", "sperrzeiten.js", "sw.js", "tests/vorschau.js", "tests/synthetisch.js", "tests/push.test.js", "tests/pwa.test.js"].forEach((f) => {
   pruefe(f, fs.readFileSync(path.join(root, f), "utf8"), 0);
 });
 // Edge Functions (TypeScript): Typen entfernen (Node 24), Imports weglassen, dann wie oben pruefen

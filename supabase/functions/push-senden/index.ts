@@ -17,7 +17,9 @@
 //        Veroeffentlichen sendet erneut. Text "naechste Woche" nur, wenn kw der
 //        Montag der kommenden Woche ist (Berlin), sonst "Plan fuer KW nn".
 // - aktion "erinnerung"  (nur Cron, Kopfzeile x-cron-geheimnis)
-//     -> an Personen ohne Abgabe, wenn eine Erinnerungsstufe faellig ist
+//     -> an Personen ohne Abgabe, wenn eine Erinnerungsstufe faellig ist;
+//        nicht bei Urlaub ueber alle offenen Tage oder Einsatzbeginn nach der
+//        Woche (sperrenFiltern, Migrationen 0022/0023; fehlen sie: wie bisher)
 //
 // Abgelaufene Abos (Antwort 404/410 vom Push-Dienst) werden geloescht.
 // Wie die anderen Functions prueft diese die Anmeldung selbst; der Schalter
@@ -336,6 +338,66 @@ async function alleSenden(db: any, empfaenger: any[], bauen: (z: any) => any, tt
   return { geraete: empfaenger.length, gesendet: ok.length, entfernt: weg.length, fehler };
 }
 
+// ---------------------------------------------------------------------
+// Erinnerung: Sperrzeiten (Vertrag lokal-werkzeuge/sperrzeiten-api.md, "Push")
+// Keine Erinnerung an Personen, deren Urlaub ALLE offenen Tage der Zielwoche
+// abdeckt (offen = week_days.gesperrt = false), und nicht an Personen mit
+// employees.einsatz_ab nach dem letzten offenen Tag der Woche.
+// Fehlt Tabelle/Spalte (Migration 0022/0023 noch nicht ausgefuehrt) oder
+// scheitert eine Abfrage: wie bisher senden. Logs ohne Personendaten.
+// ---------------------------------------------------------------------
+async function sperrenFiltern(db: any, liste: any[]): Promise<any[]> {
+  if (!liste.length) return liste;
+  try {
+    const aboIds = [...new Set(liste.map((z) => z.abo_id))];
+    const { data: abos, error: aboFehler } = await db.from("push_abo").select("id, personalnummer").in("id", aboIds);
+    if (aboFehler) { console.error("Erinnerung Sperrzeiten: push_abo nicht lesbar, ohne Filter:", aboFehler.message); return liste; }
+    const pnVonAbo = new Map<any, string>();
+    for (const a of abos ?? []) pnVonAbo.set(a.id, String(a.personalnummer));
+
+    const wochen = [...new Set(liste.map((z) => String(z.kw_start_datum)))];
+    const { data: tage, error: tageFehler } = await db.from("week_days").select("datum, kw_start_datum, gesperrt").in("kw_start_datum", wochen);
+    if (tageFehler) { console.error("Erinnerung Sperrzeiten: week_days nicht lesbar, ohne Filter:", tageFehler.message); return liste; }
+    const offen = new Map<string, string[]>();
+    for (const t of tage ?? []) {
+      if (t.gesperrt === true) continue;
+      const kw = String(t.kw_start_datum);
+      if (!offen.has(kw)) offen.set(kw, []);
+      offen.get(kw)!.push(String(t.datum).slice(0, 10));
+    }
+
+    const pns = [...new Set([...pnVonAbo.values()])];
+    if (!pns.length) return liste;
+    let urlaub: any[] = [];
+    const u = await db.from("urlaub").select("personalnummer, von, bis").in("personalnummer", pns);
+    if (u.error) console.error("Erinnerung Sperrzeiten: urlaub nicht lesbar, ohne Urlaubsfilter:", u.error.message);
+    else urlaub = u.data ?? [];
+    const einsatzAb = new Map<string, string>();
+    const e = await db.from("employees").select("personalnummer, einsatz_ab").in("personalnummer", pns);
+    if (e.error) console.error("Erinnerung Sperrzeiten: einsatz_ab nicht lesbar, ohne Einsatzfilter:", e.error.message);
+    else for (const z of e.data ?? []) if (z.einsatz_ab) einsatzAb.set(String(z.personalnummer), String(z.einsatz_ab).slice(0, 10));
+
+    let ausgelassen = 0;
+    const ergebnis = liste.filter((z) => {
+      const pn = pnVonAbo.get(z.abo_id);
+      const offeneTage = offen.get(String(z.kw_start_datum)) ?? [];
+      if (!pn || !offeneTage.length) return true;
+      const ganzUrlaub = offeneTage.every((t) => urlaub.some((x) =>
+        String(x.personalnummer) === pn && String(x.von).slice(0, 10) <= t && t <= String(x.bis).slice(0, 10)));
+      const letzterTag = offeneTage.reduce((m, t) => (t > m ? t : m));
+      const ab = einsatzAb.get(pn);
+      const vorEinsatz = !!ab && ab > letzterTag;
+      if (ganzUrlaub || vorEinsatz) { ausgelassen++; return false; }
+      return true;
+    });
+    if (ausgelassen) console.log("Erinnerung Sperrzeiten: " + ausgelassen + " Geraet(e) ausgelassen (Urlaub/Einsatzbeginn).");
+    return ergebnis;
+  } catch (fehler) {
+    console.error("Erinnerung Sperrzeiten: Fehler, ohne Filter:", (fehler as any)?.message ?? fehler);
+    return liste;
+  }
+}
+
 function gleich(a: string, b: string) {
   if (a.length !== b.length) return false;
   let x = 0;
@@ -366,7 +428,8 @@ Deno.serve(async (req: Request) => {
       if (!(Deno.env.get("VAPID_SUBJECT") ?? "").trim()) throw new Error("VAPID_SUBJECT fehlt");
       const { data, error } = await db.rpc("push_erinnerung_faellig", {});
       if (error) return antwort({ fehler: intern("push_erinnerung_faellig", error) }, 500);
-      const erg = await alleSenden(db, data ?? [], nachrichtErinnerung, (z) => ttlBis(z.frist, 86400));
+      const empfaenger = await sperrenFiltern(db, Array.isArray(data) ? data : []);
+      const erg = await alleSenden(db, empfaenger, nachrichtErinnerung, (z) => ttlBis(z.frist, 86400));
       return antwort(erg);
     } catch (e) {
       return antwort({ fehler: intern("erinnerung", e) }, 500);

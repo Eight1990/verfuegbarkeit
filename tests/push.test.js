@@ -66,9 +66,17 @@ function neuerServer(daten) {
   ] }, daten);
   const client = {
     from(name) {
-      const f = [];
+      const f = [], fIn = [];
+      const treffer = (z) => f.every(([k, v]) => z[k] === v) && fIn.every(([k, l]) => l.includes(z[k]));
       const b = { select() { return b; }, eq(k, v) { f.push([k, v]); return b; },
-        maybeSingle() { return Promise.resolve({ data: (s[name] || []).find((z) => f.every(([k, v]) => z[k] === v)) || null, error: null }); } };
+        in(k, l) { fIn.push([k, l]); return b; },
+        maybeSingle() { return Promise.resolve({ data: (s[name] || []).find((z) => f.every(([k, v]) => z[k] === v)) || null, error: null }); },
+        // Liste (await auf die Abfrage). s.fehler[name] simuliert fehlende Tabelle/Spalte.
+        then(ok, nok) {
+          const e = s.fehler && s.fehler[name];
+          const r = e ? { data: null, error: { message: e } } : { data: (s[name] || []).filter(treffer), error: null };
+          return Promise.resolve(r).then(ok, nok);
+        } };
       return b;
     },
     rpc(n, a) {
@@ -372,6 +380,87 @@ const CRON = { "x-cron-geheimnis": "x".repeat(40) };
     const nTr = await entschluesseln(gTr, new Uint8Array(gesendet.find((x) => x.url === gTr.endpoint).opt.body));
     pruefe("Erinnerung Tuerkisch", nTr.b.startsWith("49. hafta") && nTr.b.includes("Cuma"), nTr);
     pruefe("Erinnerung: Datenbank bestimmt Empfaenger (push_erinnerung_faellig)", server.s.rpc.some(([n2]) => n2 === "push_erinnerung_faellig"));
+  }
+
+  // ---------- 4b. Erinnerung: Urlaub und Einsatzbeginn (sperrzeiten-api.md, "Push") ----------
+  {
+    // Erfundene Personalnummern 90001..90005; Woche 2026-11-30, Fr 2026-12-04 gesperrt -> offen Mo-Do.
+    const frist = "2026-11-27T11:00:00Z";
+    const geraete = [];
+    for (let i = 1; i <= 5; i++) geraete.push(await neuesGeraet("https://fcm.googleapis.com/fcm/send/sperre-" + i, "de", 400 + i));
+    const z = (x) => ({ abo_id: x.abo_id, endpoint: x.endpoint, p256dh: x.p256dh, auth: x.auth, sprache: x.sprache, kw_start_datum: "2026-11-30", frist });
+    const weekDays = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"]
+      .map((d, i) => ({ datum: d, kw_start_datum: "2026-11-30", gesperrt: i === 4 }));
+    const basis = () => ({
+      push_abo: geraete.map((g, i) => ({ id: g.abo_id, personalnummer: "9000" + (i + 1) })),
+      week_days: weekDays,
+      urlaub: [
+        { personalnummer: "90001", von: "2026-11-28", bis: "2026-12-03" },   // alle offenen Tage (Fr gesperrt)
+        { personalnummer: "90002", von: "2026-11-30", bis: "2026-12-01" },   // halbe Woche
+        { personalnummer: "90005", von: "2026-11-30", bis: "2026-11-30" },   // zwei Urlaube decken
+        { personalnummer: "90005", von: "2026-12-01", bis: "2026-12-10" }    // zusammen die Woche ab
+      ],
+      employees: [
+        { personalnummer: "90003", einsatz_ab: "2026-12-07" },               // nach der Woche
+        { personalnummer: "90004", einsatz_ab: "2026-12-03" }                // letzter offener Tag -> darf
+      ],
+      rpcAntwort: { push_erinnerung_faellig: () => ({ data: geraete.map(z), error: null }) }
+    });
+    const an = (gesendet) => geraete.map((g) => gesendet.some((x) => x.url === g.endpoint));
+
+    let srv = neuerServer(basis());
+    let l = laden(srv, envMit());
+    let a = await rufe(l.handler, { aktion: "erinnerung" }, CRON);
+    const e = an(l.gesendet);
+    pruefe("Sperre: ganze Woche Urlaub (gesperrter Tag zaehlt nicht) -> keine Erinnerung", a.status === 200 && e[0] === false, e);
+    pruefe("Sperre: halbe Woche Urlaub -> Erinnerung", e[1] === true, e);
+    pruefe("Sperre: einsatz_ab nach der Woche -> keine Erinnerung", e[2] === false, e);
+    pruefe("Sperre: einsatz_ab am letzten offenen Tag -> Erinnerung", e[3] === true, e);
+    pruefe("Sperre: zwei Urlaube decken die Woche zusammen ab -> keine Erinnerung", e[4] === false, e);
+    pruefe("Sperre: Antwort zaehlt nur die Gesendeten", a.daten.gesendet === 2 && a.daten.geraete === 2, a);
+
+    // Woche ohne gesperrten Tag: Urlaub bis Do reicht dann nicht
+    const b2 = basis(); b2.week_days = weekDays.map((t) => Object.assign({}, t, { gesperrt: false }));
+    srv = neuerServer(b2); l = laden(srv, envMit());
+    a = await rufe(l.handler, { aktion: "erinnerung" }, CRON);
+    pruefe("Sperre: Freitag offen, Urlaub nur bis Do -> Erinnerung", an(l.gesendet)[0] === true, an(l.gesendet));
+
+    // Tabelle urlaub fehlt (Migration 0023 noch nicht ausgefuehrt) -> wie bisher, nur Einsatz-Filter
+    const b3 = basis(); b3.fehler = { urlaub: 'relation "public.urlaub" does not exist' };
+    srv = neuerServer(b3); l = laden(srv, envMit());
+    a = await rufe(l.handler, { aktion: "erinnerung" }, CRON);
+    const e3 = an(l.gesendet);
+    pruefe("Sperre: Tabelle urlaub fehlt -> kein Abbruch, Urlauber bekommen Erinnerung", a.status === 200 && e3[0] && e3[1] && e3[4] && !e3[2] && e3[3], { a, e3 });
+
+    // Spalte einsatz_ab fehlt (Migration 0022 noch nicht ausgefuehrt) -> nur Urlaubs-Filter
+    const b4 = basis(); b4.fehler = { employees: "column employees.einsatz_ab does not exist" };
+    srv = neuerServer(b4); l = laden(srv, envMit());
+    a = await rufe(l.handler, { aktion: "erinnerung" }, CRON);
+    const e4 = an(l.gesendet);
+    pruefe("Sperre: Spalte einsatz_ab fehlt -> kein Abbruch, Einsatz-Filter aus", a.status === 200 && !e4[0] && e4[1] && e4[2] && e4[3] && !e4[4], { a, e4 });
+
+    // Beides fehlt -> alle wie bisher
+    const b5 = basis(); b5.fehler = { urlaub: "relation does not exist", employees: "column does not exist" };
+    srv = neuerServer(b5); l = laden(srv, envMit());
+    a = await rufe(l.handler, { aktion: "erinnerung" }, CRON);
+    pruefe("Sperre: Tabelle und Spalte fehlen -> alle 5 wie bisher", a.status === 200 && a.daten.gesendet === 5, a);
+
+    // push_abo bzw. week_days nicht lesbar -> ohne Filter, alle 5
+    for (const tab of ["push_abo", "week_days"]) {
+      const b6 = basis(); b6.fehler = { [tab]: "nicht lesbar" };
+      srv = neuerServer(b6); l = laden(srv, envMit());
+      a = await rufe(l.handler, { aktion: "erinnerung" }, CRON);
+      pruefe("Sperre: " + tab + " nicht lesbar -> alle 5 wie bisher", a.status === 200 && a.daten.gesendet === 5, a);
+    }
+
+    // Logs ohne Personendaten
+    const logs = [];
+    const b7 = basis(); b7.fehler = { urlaub: "relation does not exist" };
+    srv = neuerServer(b7); l = laden(srv, envMit());
+    l.kontext.console.error = (...x) => logs.push(x.join(" "));
+    l.kontext.console.log = (...x) => logs.push(x.join(" "));
+    await rufe(l.handler, { aktion: "erinnerung" }, CRON);
+    pruefe("Sperre: Logs ohne Personalnummern", logs.length > 0 && !logs.some((t) => /9000\d/.test(t)), logs);
   }
 
   // ---------- 5. Test-Push ----------

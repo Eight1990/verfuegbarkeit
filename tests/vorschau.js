@@ -10,6 +10,9 @@
 //   Haupt-Admin:  admin@example.test       / Vorschau-Admin-2026
 //   Vertretung:   vertretung@example.test  / Vorschau-Vertretung-2026 (Startpasswort: beim ersten
 //                 Login Pflicht-Passwortwechsel, neues Passwort mind. 12 Zeichen mit Ziffer und Sonderzeichen)
+// Sperrzeiten (erfunden): 10003 hat in der Planungswoche Urlaub, 10005 beginnt erst 2 Wochen danach (einsatz_ab).
+//   Als Mitarbeiter ansehen: in der Browser-Konsole localStorage.setItem("__fake_als","10003"), neu laden;
+//   zurueck zum Admin: localStorage.removeItem("__fake_als").
 // Ohne Anmeldung (frisch oder nach ?neu) ist man wie bisher automatisch Haupt-Admin.
 // Nach "Abmelden" erscheint die Anmeldemaske.
 const fs = require("fs");
@@ -24,7 +27,7 @@ const PORT = Number(process.env.VORSCHAU_PORT || process.argv[2]) || 8765; // z.
 
 fs.rmSync(ziel, { recursive: true, force: true });
 fs.mkdirSync(path.join(ziel, "vendor"), { recursive: true });
-["planung-solver.js", "dispo-export.js", "tresor.js", "minijob.js", "schichtboerse.js", "zuep.js"].forEach((f) => fs.copyFileSync(path.join(root, f), path.join(ziel, f)));
+["planung-solver.js", "dispo-export.js", "tresor.js", "minijob.js", "schichtboerse.js", "zuep.js", "sperrzeiten.js"].forEach((f) => fs.copyFileSync(path.join(root, f), path.join(ziel, f)));
 fs.readdirSync(path.join(root, "vendor")).forEach((f) =>
   fs.copyFileSync(path.join(root, "vendor", f), path.join(ziel, "vendor", f)));
 
@@ -39,7 +42,21 @@ function naechsterMontag() {
 const START = naechsterMontag();
 const json = S.exportJson(START);
 const daten = S.datenbank(json);
-const DATEN_STAND = "v2-" + START;
+// Sperrzeiten (0022/0023, erfunden): 10003 hat die ganze Planungswoche Urlaub (Sa davor bis So danach)
+// und spaeter noch 2 Tage; 10005 beginnt erst 2 Wochen nach der Planungswoche (Montag, ca. 3 Wochen ab heute).
+// Abgaben, die das widerspraechen, werden entfernt (so wie der Server es haelt).
+const PN_URLAUB = "10003", PN_EINSATZ = "10005";
+const EINSATZ_AB = S.plusTage(START, 14);
+daten.employees.forEach((e) => { e.einsatz_ab = e.personalnummer === PN_EINSATZ ? EINSATZ_AB : null; });
+daten.urlaub = [
+  { id: 501, personalnummer: PN_URLAUB, von: S.plusTage(START, -2), bis: S.plusTage(START, 6), erstellt_am: S.plusTage(START, -9) + "T09:00:00Z" },
+  { id: 502, personalnummer: PN_URLAUB, von: S.plusTage(START, 17), bis: S.plusTage(START, 18), erstellt_am: S.plusTage(START, -9) + "T09:05:00Z" }
+];
+daten.availability = daten.availability.filter((v) =>
+  !(v.personalnummer === PN_EINSATZ && v.datum < EINSATZ_AB) &&
+  !daten.urlaub.some((u) => u.personalnummer === v.personalnummer && u.von <= v.datum && v.datum <= u.bis));
+daten.submissions = daten.submissions.filter((s) => !(s.personalnummer === PN_EINSATZ && s.kw_start_datum < EINSATZ_AB));
+const DATEN_STAND = "v3-" + START;
 
 // erfundene Stammliste zum Ausprobieren (Passwoerter sind Platzhalter)
 try {
@@ -76,7 +93,7 @@ window.__LOG=[];
    planung:["id"],planung_stand:["kw_start_datum"],planung_historie:["id"],app_dateien:["schluessel"],app_einstellungen:["schluessel"],
    shift_types:["schicht_id"],shift_templates:["schicht_id","wochentag"],nachfrist:["personalnummer","kw_start_datum"],
    boerse_angebot:["id"],boerse_berechtigt:["angebot_id","personalnummer"],planung_aenderungen:["id"],push_abo:["endpoint"],admins:["user_id"],tresor_zugang:["user_id"],
-   admin_einstellungen:["schluessel"],push_plan_log:["kw_start_datum"]};
+   admin_einstellungen:["schluessel"],push_plan_log:["kw_start_datum"],urlaub:["id"]};
  // Push (0017): zwei erfundene Abos, damit Glocke und "Wer fehlt" mit/ohne Push sichtbar sind
  if(!__store.push_abo){__store.push_abo=(__store.employees||[]).filter(e=>e.aktiv).slice(0,2).map((e,i)=>({endpoint:"https://fcm.googleapis.com/fcm/send/vorschau-"+i,personalnummer:e.personalnummer,sprache:"de"}));}
  // Vertretung (0018): Haupt-Admin und eine bereits angelegte Vertretung (erfunden)
@@ -106,6 +123,13 @@ window.__LOG=[];
  function rlsAnwenden(t,q){
    if(ALS&&(t==="admins"||t==="tresor_zugang"))return q.modus==="select"?(q.f.push(()=>false),null):RLS_FEHLER;
    const uid=aktUid();
+   // 0023: Mitarbeitende lesen nur eigene Urlaubszeilen, Admin alle; geschrieben wird nur per RPC
+   if(t==="urlaub"){
+     if(q.modus!=="select")return RLS_FEHLER;
+     if(ALS)q.f.push(r=>String(r.personalnummer)===ALS);
+     else if(!istAdminAktiv(uid))q.f.push(()=>false);
+     return null;
+   }
    // 0020: nur Admins lesen; geschrieben wird nur per RPC/Edge Function
    if(t==="admin_einstellungen"||t==="push_plan_log"){
      if(q.modus!=="select")return RLS_FEHLER;
@@ -221,6 +245,13 @@ window.__LOG=[];
  function schlussMs(datum,beginn){return new Date(datum+"T"+u5(beginn)+":00").getTime()-3600000;}
  function nachzaehlen(kw){const st=(__store.planung_stand||[]).find(s=>s.kw_start_datum===kw);if(st)st.anzahl=__store.planung.filter(p=>p.kw_start_datum===kw).length;}
  function aenderung(a,aktion,pn,von){__store.planung_aenderungen=__store.planung_aenderungen||[];__store.planung_aenderungen.push({id:++folge,kw_start_datum:a.kw_start_datum,datum:a.datum,schicht_id:a.schicht_id,beginn:a.beginn,ende:a.ende,aktion:aktion,personalnummer:pn,ausgeloest_von:von,angebot_id:a.id,am:new Date().toISOString()});}
+ // Sperrzeiten (0022/0023): Einsatzbeginn und Urlaub, gleiche Regeln wie sperrzeiten.js
+ function heuteIso(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+ const ISO_MUSTER=/^\\d{4}-\\d{2}-\\d{2}$/;
+ function einsatzAbVon(pn){const e=(__store.employees||[]).find(x=>x.personalnummer===pn);return e&&e.einsatz_ab?e.einsatz_ab:null;}
+ function urlaubAm(pn,datum){return (__store.urlaub||[]).some(u=>u.personalnummer===pn&&u.von<=datum&&datum<=u.bis);}
+ // erster Tag vor dem Einsatzbeginn -> Fehlerantwort, sonst null
+ function einsatzFehler(pn,liste){const ab=einsatzAbVon(pn);if(ab&&liste.some(e=>e.datum<ab))return{data:null,error:{message:"Einsatz beginnt erst am "+ab}};return null;}
  function rpc(n,a){
    a=a||{};
    if(n==="is_admin")return{data:!ALS&&istAdminAktiv(aktUid()),error:null};
@@ -257,6 +288,8 @@ window.__LOG=[];
      if(ang.status!=="frei")return{data:{ok:false,grund:"vergeben"},error:null};
      if(Date.now()>=schlussMs(ang.datum,ang.beginn))return{data:{ok:false,grund:"zu_spaet"},error:null};
      if(__store.planung.some(p=>p.personalnummer===ALS&&p.datum===ang.datum))return{data:{ok:false,grund:"schon_eingeplant"},error:null};
+     {const ef=einsatzFehler(ALS,[ang]);if(ef)return ef;}
+     if(urlaubAm(ALS,ang.datum))return{data:null,error:{message:"Du hast an diesem Tag Urlaub eingetragen."}};
      __store.planung.push({id:++folge,personalnummer:ALS,datum:ang.datum,schicht_id:ang.schicht_id,beginn:ang.beginn,ende:ang.ende,kw_start_datum:ang.kw_start_datum});
      ang.status="uebernommen";ang.uebernommen_von=ALS;ang.erledigt_am=new Date().toISOString();aenderung(ang,"uebernommen",ALS,"boerse");nachzaehlen(ang.kw_start_datum);__save();
      return{data:{ok:true,datum:ang.datum,beginn:ang.beginn,ende:ang.ende},error:null};}
@@ -287,12 +320,14 @@ window.__LOG=[];
      // Admin gibt fuer eine Person ab (ohne Fristpruefung), Woche = aktive_woche
      // wie is_admin() ab 0018: Haupt-Admin ODER aktive Vertretung
      if(ALS||!istAdminAktiv(aktUid()))return{data:null,error:{message:"Nur fuer Admins."}};
-     const pn=a.p_personalnummer,kw=START,liste=a.p_eintraege||[];
+     const pn=a.p_personalnummer,kw=START;let liste=a.p_eintraege||[];
      if(!__store.employees.some(e=>e.aktiv&&e.personalnummer===pn))return{data:null,error:{message:"Personalnummer ist nicht aktiv."}};
      const gesperrt=new Set((__store.week_days||[]).filter(t=>t.kw_start_datum===kw&&t.gesperrt).map(t=>t.datum));
      for(const e of liste){
        const ok=(__store.week_shifts||[]).some(s=>s.kw_start_datum===kw&&s.aktiv&&s.datum===e.datum&&s.schicht_id===e.schicht_id)&&!gesperrt.has(e.datum);
        if(!ok)return{data:null,error:{message:"Ungueltige Schicht"}};}
+     {const ef=einsatzFehler(pn,liste);if(ef)return ef;}
+     liste=liste.filter(e=>!urlaubAm(pn,e.datum));   // Urlaubstage still verwerfen (0023)
      const am=new Date().toISOString();
      __store.submissions=__store.submissions||[];
      const sub=__store.submissions.find(s=>s.kw_start_datum===kw&&s.personalnummer===pn);
@@ -301,6 +336,64 @@ window.__LOG=[];
      __store.availability=(__store.availability||[]).filter(v=>!(v.kw_start_datum===kw&&v.personalnummer===pn))
        .concat(liste.map(e=>({kw_start_datum:kw,personalnummer:pn,datum:e.datum,schicht_id:e.schicht_id})));
      __save();__LOG.push("abgabe_fuer_person "+pn+" "+liste.length);return{data:am,error:null};}
+   if(n==="abgabe_speichern"){
+     // Mitarbeiter gibt selbst ab (Vorschau: __fake_als). Frist (oder offene Nachfrist), gueltige Schichten,
+     // Einsatzbeginn (0022: Fehler, nichts gespeichert), Urlaubstage still verworfen (0023).
+     if(!ALS)return{data:null,error:{message:"Nicht angemeldet."}};
+     const pn=ALS,kw=a.p_kw_start;let liste=a.p_eintraege||[];
+     if(!__store.employees.some(e=>e.aktiv&&e.personalnummer===pn))return{data:null,error:{message:"Personalnummer ist nicht aktiv."}};
+     const w=(__store.weeks||[]).find(x=>x.kw_start_datum===kw);
+     if(!w)return{data:null,error:{message:"Woche nicht gefunden"}};
+     const nf=(__store.nachfrist||[]).some(x=>x.personalnummer===pn&&x.kw_start_datum===kw&&new Date(x.bis).getTime()>Date.now());
+     if(new Date(w.abgabefrist).getTime()<=Date.now()&&!nf)return{data:null,error:{message:"Die Abgabefrist ist abgelaufen."}};
+     const gesperrt=new Set((__store.week_days||[]).filter(t=>t.kw_start_datum===kw&&t.gesperrt).map(t=>t.datum));
+     for(const e of liste){
+       const ok=(__store.week_shifts||[]).some(s=>s.kw_start_datum===kw&&s.aktiv&&s.datum===e.datum&&s.schicht_id===e.schicht_id)&&!gesperrt.has(e.datum);
+       if(!ok)return{data:null,error:{message:"Ungueltige Schicht"}};}
+     {const ef=einsatzFehler(pn,liste);if(ef)return ef;}
+     const vorher=liste.length;liste=liste.filter(e=>!urlaubAm(pn,e.datum));
+     const am=new Date().toISOString();
+     __store.submissions=__store.submissions||[];
+     const sub=__store.submissions.find(s=>s.kw_start_datum===kw&&s.personalnummer===pn);
+     if(sub){sub.max_schichten=a.p_max_schichten;sub.abgegeben_am=am;sub.hinweis=a.p_hinweis||null;}
+     else __store.submissions.push({kw_start_datum:kw,personalnummer:pn,max_schichten:a.p_max_schichten,hinweis:a.p_hinweis||null,abgegeben_am:am});
+     __store.availability=(__store.availability||[]).filter(v=>!(v.kw_start_datum===kw&&v.personalnummer===pn))
+       .concat(liste.map(e=>({kw_start_datum:kw,personalnummer:pn,datum:e.datum,schicht_id:e.schicht_id})));
+     __save();__LOG.push("abgabe_speichern "+pn+" "+liste.length+" (Urlaub verworfen: "+(vorher-liste.length)+")");return{data:am,error:null};}
+   if(n==="urlaub_speichern"){
+     // gleiche Regeln wie 0023 (eigene Person, bis>=von, bis-von<=365, bis>=heute, hoechstens 20 laufende Eintraege)
+     if(!ALS)return{data:null,error:{message:"Nur fuer Mitarbeitende."}};
+     const von=String(a.p_von||""),bis=String(a.p_bis||""),heute=heuteIso();
+     if(!ISO_MUSTER.test(von)||!ISO_MUSTER.test(bis))return{data:null,error:{message:"Bitte Zeitraum angeben."}};
+     if(bis<von)return{data:null,error:{message:"Das Ende liegt vor dem Beginn."}};
+     if((Date.parse(bis+"T00:00:00Z")-Date.parse(von+"T00:00:00Z"))/86400000>365)return{data:null,error:{message:"Hoechstens 366 Tage am Stueck."}};
+     if(bis<heute)return{data:null,error:{message:"Der Zeitraum liegt in der Vergangenheit."}};
+     __store.urlaub=__store.urlaub||[];
+     if(__store.urlaub.filter(u=>u.personalnummer===ALS&&u.bis>=heute).length>=20)return{data:null,error:{message:"Hoechstens 20 Urlaubseintraege."}};
+     const z={id:++folge,personalnummer:ALS,von:von,bis:bis,erstellt_am:new Date().toISOString()};
+     __store.urlaub.push(z);
+     // Verfuegbarkeiten in noch bearbeitbaren Wochen (Frist nicht vorbei) loeschen
+     const offen=new Set((__store.weeks||[]).filter(x=>new Date(x.abgabefrist).getTime()>Date.now()).map(x=>x.kw_start_datum));
+     const vorher=(__store.availability||[]).length;
+     __store.availability=(__store.availability||[]).filter(v=>!(v.personalnummer===ALS&&offen.has(v.kw_start_datum)&&von<=v.datum&&v.datum<=bis));
+     const ab=von>heute?von:heute;
+     const eingeplant=(__store.planung||[]).filter(p=>p.personalnummer===ALS&&p.datum>=ab&&p.datum<=bis).length;
+     __save();__LOG.push("urlaub_speichern "+ALS+" "+von+" "+bis+" geloescht:"+(vorher-__store.availability.length)+" eingeplant:"+eingeplant);
+     return{data:{id:z.id,eingeplant:eingeplant},error:null};}
+   if(n==="urlaub_loeschen"){
+     if(!ALS)return{data:null,error:{message:"Nur fuer Mitarbeitende."}};
+     const i=(__store.urlaub||[]).findIndex(u=>u.id===Number(a.p_id)&&u.personalnummer===ALS);
+     if(i<0)return{data:null,error:{message:"Eintrag nicht gefunden."}};
+     __store.urlaub.splice(i,1);__save();__LOG.push("urlaub_loeschen "+a.p_id);return{data:null,error:null};}
+   if(n==="einsatz_ab_setzen"){
+     // gleiche Regeln wie 0022: nur Admin, hoechstens 1000 Eintraege, unbekannte Personalnummern uebersprungen
+     if(ALS||!istAdminAktiv(aktUid()))return{data:null,error:{message:"Nur fuer Admins."}};
+     const liste=Array.isArray(a.p_eintraege)?a.p_eintraege:[];
+     if(liste.length>1000)return{data:null,error:{message:"Hoechstens 1000 Eintraege."}};
+     for(const e of liste){const d=e&&e.einsatz_ab;if(d!=null&&!ISO_MUSTER.test(String(d)))return{data:null,error:{message:"Ungueltiges Datum: "+String(d).slice(0,20)}};}
+     let anzahl=0;
+     liste.forEach(e=>{const m=e&&(__store.employees||[]).find(x=>x.personalnummer===String(e.personalnummer));if(!m||!m.aktiv)return;const neu=e.einsatz_ab||null;if((m.einsatz_ab||null)===neu)return;m.einsatz_ab=neu;anzahl++;});
+     __save();__LOG.push("einsatz_ab_setzen "+anzahl);return{data:anzahl,error:null};}
    if(n==="planung_ersetzen"){
      const kw=a.kw,liste=a.eintraege||[];
      if(!kw||new Date(kw+"T00:00:00Z").getUTCDay()!==1)return{data:null,error:{message:"kw muss ein Montag sein"}};
@@ -544,7 +637,7 @@ function indexBauen() {
 }
 indexBauen();
 const LIVE = { "/index.html": indexBauen };
-["tresor.js", "planung-solver.js", "dispo-export.js", "minijob.js", "schichtboerse.js", "sw.js", "manifest.webmanifest"].forEach((f) => { LIVE["/" + f] = () => fs.readFileSync(path.join(root, f), "utf8"); });
+["tresor.js", "planung-solver.js", "dispo-export.js", "minijob.js", "schichtboerse.js", "sperrzeiten.js", "sw.js", "manifest.webmanifest"].forEach((f) => { LIVE["/" + f] = () => fs.readFileSync(path.join(root, f), "utf8"); });
 // App-Symbole (PWA) frisch aus dem Projekt
 fs.readdirSync(path.join(root, "icons")).forEach((f) => { LIVE["/icons/" + f] = () => fs.readFileSync(path.join(root, "icons", f)); });
 

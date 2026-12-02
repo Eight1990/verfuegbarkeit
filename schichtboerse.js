@@ -11,6 +11,10 @@
  *     Die Minijob-Grenze wird NICHT geprueft (nur Hinweis im Admin).
  *   - Boerse laeuft bis 1 Stunde vor Schichtbeginn (Ortszeit Muenchen).
  *     Danach ist ein nicht uebernommenes Angebot "nicht besetzt".
+ *
+ * Ergaenzung (Entscheidung Max 2026-12-02, Migrationen 0022/0023):
+ *   - Wer passt, darf an dem Tag nicht vor dem Einsatzbeginn (einsatz_ab)
+ *     liegen und keinen Urlaub eingetragen haben (o.sperren, optional).
  */
 (function (wurzel, fabrik) {
   if (typeof module === "object" && module.exports) module.exports = fabrik();
@@ -29,7 +33,10 @@
   //   o.planung               [{personalnummer, datum}] (veroeffentlichte Planung)
   //   o.aktive                [personalnummer] (aktive Zugaenge)
   //   o.ausser                Personalnummer der ausgefallenen Person (oder null)
+  //   o.sperren               optional { einsatzAb: {pn: "JJJJ-MM-TT"}, urlaub: [{personalnummer, von, bis}] }
+  //                           gesperrte Personen fallen an o.datum heraus
   function kandidaten(o) {
+    const sp = o.sperren || {};
     const aktiv = new Set((o.aktive || []).map(String));
     const belegt = new Set((o.planung || [])
       .filter((p) => p.datum === o.datum)
@@ -40,9 +47,20 @@
       const pn = String(v.personalnummer);
       if (v.datum !== o.datum || v.schicht_id !== o.schicht_id) return;
       if (!aktiv.has(pn) || belegt.has(pn) || pn === raus) return;
+      if (gesperrtAm(pn, o.datum, sp)) return;
       treffer.add(pn);
     });
     return Array.from(treffer).sort();
+  }
+
+  // Gleiche Regel wie Sperrzeiten.gesperrt (sperrzeiten.js), hier bewusst kopiert,
+  // damit schichtboerse.js ohne weiteres Modul laeuft. Aendert sich die Regel, beide anpassen.
+  // Gesperrt: datum vor einsatzAb der Person, oder datum in [von, bis] eines Urlaubs der Person.
+  function gesperrtAm(pn, datum, sp) {
+    const ab = sp.einsatzAb ? sp.einsatzAb[pn] : null;
+    if (ab && datum < String(ab)) return true;
+    return (sp.urlaub || []).some((u) => u && String(u.personalnummer) === pn &&
+      u.von && u.bis && String(u.von) <= datum && datum <= String(u.bis));
   }
 
   // Ortszeit Muenchen (Datum + Uhrzeit) -> Zeitpunkt (Date). Beachtet Sommerzeit.

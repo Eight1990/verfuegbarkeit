@@ -39,6 +39,32 @@ test("Kandidaten: leere Eingaben ergeben leere Liste", () => {
   assert.deepStrictEqual(B.kandidaten({ datum: DO, schicht_id: "SPAET" }), []);
 });
 
+test("Kandidaten: o.sperren - vor Einsatzbeginn und im Urlaub fallen heraus (Entscheidung 2026-12-02)", () => {
+  const sperren = {
+    einsatzAb: { "90001": "2026-11-20" },                                   // beginnt erst am Tag danach
+    urlaub: [{ personalnummer: "90002", von: "2026-11-17", bis: DO }]        // bis-Rand = DO
+  };
+  const k = B.kandidaten({ datum: DO, schicht_id: "SPAET", verfuegbar: verf, planung: planung, aktive: aktive, ausser: null, sperren: sperren });
+  assert.deepStrictEqual(k, []);
+});
+
+test("Kandidaten: o.sperren - Einsatztag selbst und Tag nach dem Urlaub sind frei", () => {
+  const sperren = {
+    einsatzAb: { "90001": DO },
+    urlaub: [{ personalnummer: "90002", von: "2026-11-10", bis: "2026-11-18" },
+             { personalnummer: "90009", von: "2026-11-01", bis: "2026-11-30" }]  // andere Person
+  };
+  const k = B.kandidaten({ datum: DO, schicht_id: "SPAET", verfuegbar: verf, planung: planung, aktive: aktive, ausser: null, sperren: sperren });
+  assert.deepStrictEqual(k, ["90001", "90002"]);
+});
+
+test("Kandidaten: o.sperren leer, null oder unvollstaendig aendert nichts", () => {
+  const basis = { datum: DO, schicht_id: "SPAET", verfuegbar: verf, planung: planung, aktive: aktive, ausser: null };
+  [null, undefined, {}, { einsatzAb: null, urlaub: null }, { urlaub: [null, { personalnummer: "90001" }] }].forEach((sp) => {
+    assert.deepStrictEqual(B.kandidaten(Object.assign({ sperren: sp }, basis)), ["90001", "90002"]);
+  });
+});
+
 test("Ortszeit Winter (MEZ, UTC+1)", () => {
   assert.strictEqual(B.berlinZeit("2026-11-19", "16:00").toISOString(), "2026-11-19T15:00:00.000Z");
 });
