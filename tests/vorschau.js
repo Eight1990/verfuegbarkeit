@@ -284,7 +284,7 @@ window.__LOG=[];
      if(!ALS)return{data:null,error:{message:"Nicht angemeldet."}};
      const ang=(__store.boerse_angebot||[]).find(x=>x.id===a.p_id);
      if(!ang)return{data:{ok:false,grund:"vergeben"},error:null};
-     if(!(__store.boerse_berechtigt||[]).some(b=>b.angebot_id===ang.id&&b.personalnummer===ALS))return{data:{ok:false,grund:"nicht_berechtigt"},error:null};
+     if(!(__store.boerse_berechtigt||[]).some(b=>b.angebot_id===ang.id&&b.personalnummer===ALS))return{data:{ok:false,grund:"vergeben"},error:null};/* 0024: einheitlich wie vergeben */
      if(ang.status!=="frei")return{data:{ok:false,grund:"vergeben"},error:null};
      if(Date.now()>=schlussMs(ang.datum,ang.beginn))return{data:{ok:false,grund:"zu_spaet"},error:null};
      if(__store.planung.some(p=>p.personalnummer===ALS&&p.datum===ang.datum))return{data:{ok:false,grund:"schon_eingeplant"},error:null};

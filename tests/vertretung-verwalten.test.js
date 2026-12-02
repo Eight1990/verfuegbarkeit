@@ -500,7 +500,8 @@ const fpErwartet = (userId, pw) => require("crypto").createHash("sha256")
         aktivitaetMerken: () => {},
         weiterNachAnmeldung: async () => { spur.weiter++; }
       };
-      vm.runInNewContext(fnText("anmeldenAdmin"), k);
+      k.CONFIG = { TURNSTILE_SITEKEY: "" };   // Captcha aus: anmeldenMitCaptcha ruft direkt signInWithPassword
+      vm.runInNewContext(fnText("captchaToken") + "\n" + fnText("anmeldenMitCaptcha") + "\n" + fnText("anmeldenAdmin"), k);
       await k.anmeldenAdmin();
       spur.pwLeer = felder["apw-eingabe"].value === "";
       spur.knopfFrei = felder["btn-anmelden-admin"].disabled === false;

@@ -67,14 +67,20 @@ function neuerServer(daten) {
   const client = {
     from(name) {
       const f = [], fIn = [];
-      const treffer = (z) => f.every(([k, v]) => z[k] === v) && fIn.every(([k, l]) => l.includes(z[k]));
+      let neu = null;
+      // .is(k, null) wie PostgREST: Feld fehlt oder ist null
+      const treffer = (z) => f.every(([k, v]) => (v === null ? z[k] == null : z[k] === v)) && fIn.every(([k, l]) => l.includes(z[k]));
       const b = { select() { return b; }, eq(k, v) { f.push([k, v]); return b; },
+        is(k, v) { f.push([k, v]); return b; },
+        update(o) { neu = o; return b; },
         in(k, l) { fIn.push([k, l]); return b; },
         maybeSingle() { return Promise.resolve({ data: (s[name] || []).find((z) => f.every(([k, v]) => z[k] === v)) || null, error: null }); },
         // Liste (await auf die Abfrage). s.fehler[name] simuliert fehlende Tabelle/Spalte.
         then(ok, nok) {
           const e = s.fehler && s.fehler[name];
-          const r = e ? { data: null, error: { message: e } } : { data: (s[name] || []).filter(treffer), error: null };
+          const zeilen = (s[name] || []).filter(treffer);
+          if (!e && neu) zeilen.forEach((z) => Object.assign(z, neu));
+          const r = e ? { data: null, error: { message: e } } : { data: zeilen, error: null };
           return Promise.resolve(r).then(ok, nok);
         } };
       return b;
@@ -123,7 +129,7 @@ function laden(server, env, pushDienst, jetztMs) {
       return new Response(null, { status: st });
     },
     Response, Request, URL, TextEncoder, TextDecoder, Intl, Date: jetztMs ? festesDatum(jetztMs) : Date, Math, Number, String, JSON, Promise,
-    atob, btoa, Uint8Array, crypto: globalThis.crypto, console: { error() {}, log() {} }
+    atob, btoa, Uint8Array, crypto: globalThis.crypto, AbortSignal, console: { error() {}, log() {} }
   };
   vm.runInNewContext(code, kontext, { filename: QUELLE });
   return { handler, gesendet, kontext };
@@ -328,8 +334,9 @@ const CRON = { "x-cron-geheimnis": "x".repeat(40) };
     const morgen = new Date(Date.now() + 26 * 3600 * 1000).toISOString();
     const zeile = (g) => Object.assign({ datum: "2026-12-02", schicht_id: "SPAET", beginn: "17:00:00", ende: "21:30:00", schluss: morgen },
       { abo_id: g.abo_id, endpoint: g.endpoint, p256dh: g.p256dh, auth: g.auth, sprache: g.sprache });
-    const server = neuerServer({ rpcAntwort: {
-      push_boerse_empfaenger: (a) => ({ data: a.p_angebot_id === 7 ? [zeile(g1), zeile(g2), zeile(g3)] : [], error: null }),
+    const server = neuerServer({ boerse_angebot: [{ id: 7 }, { id: 8 }, { id: 9 }], rpcAntwort: {
+      push_boerse_empfaenger: (a) => ({ data: a.p_angebot_id === 7 ? [zeile(g1), zeile(g2), zeile(g3)]
+        : a.p_angebot_id === 9 ? [Object.assign(zeile(g1), { abo_id: 99, endpoint: "https://evil.example/x" })] : [], error: null }),
       push_versand_ergebnis: () => ({ data: { geloescht: 1 }, error: null })
     } });
     const { handler, gesendet } = laden(server, envMit(), (url) => (url.includes("/weg-") ? 410 : 201));
@@ -362,6 +369,14 @@ const CRON = { "x-cron-geheimnis": "x".repeat(40) };
     }
     const leer = await rufe(handler, { aktion: "boerse", angebot_id: 8 }, ADMIN);
     pruefe("Boerse ohne Berechtigte mit Push: nichts gesendet", leer.status === 200 && leer.daten.geraete === 0 && gesendet.length === 3);
+    // Pentest 2026-12 P2-10: je Angebot nur einmal
+    const nochmal = await rufe(handler, { aktion: "boerse", angebot_id: 7 }, ADMIN);
+    pruefe("Boerse zweimal: zweiter Aufruf sendet nichts (schon)", nochmal.status === 200 && nochmal.daten.schon === true && gesendet.length === 3, nochmal);
+    pruefe("Boerse: Merker push_gesendet_am gesetzt", !!server.s.boerse_angebot.find((z) => z.id === 7).push_gesendet_am);
+    // Pentest 2026-12 P2-9: fremde Adresse wird nie aufgerufen
+    const fremd = await rufe(handler, { aktion: "boerse", angebot_id: 9 }, ADMIN);
+    pruefe("Boerse: nicht erlaubte Push-Adresse wird nicht aufgerufen", fremd.status === 200 && gesendet.length === 3 && fremd.daten.fehler === 1, fremd);
+    pruefe("Push-Aufruf folgt keiner Weiterleitung und hat Zeitgrenze", gesendet[0].opt.redirect === "manual" && !!gesendet[0].opt.signal);
   }
 
   // ---------- 4. Erinnerung ----------

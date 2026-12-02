@@ -58,7 +58,8 @@ const cors = {
 function antwort(daten: unknown, status = 200) {
   return new Response(JSON.stringify(daten), {
     status,
-    headers: { ...cors, "Content-Type": "application/json" },
+    // Antworten koennen ein Startpasswort enthalten: nie zwischenspeichern (Pentest 2026-12).
+    headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 }
 

@@ -66,6 +66,19 @@
     return null;
   }
 
+  // Text, der ein Datum enthält, aber nicht sicher „gültig bis“ meint (Regel 15a, Pentest 2026-12 P2-6).
+  // Klar sind: nur ein Datum, oder ein Datum mit „bis“, „gültig bis“, „bestanden“.
+  var UNKLAR_WORTE = /(nicht|kein|beantrag|abgelaufen|ablauf|fehlt|offen|termin|geplant|angemeldet|ausstehend|warte|abgelehnt|storn|\?)/i;
+  function zelleUnklar(v) {
+    if (typeof v !== "string") return false;
+    var t = v.trim();
+    if (!t || datumAusZelle(t) === null) return false;   // ohne Datum ohnehin nicht gültig (rot)
+    if (UNKLAR_WORTE.test(t)) return true;
+    var rest = t.replace(/\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\.\d{1,2}\.\d{4}/g, " ")
+      .replace(/g(ü|ue)ltig|bis|bestanden|am|seit|laut|lt|bescheid/gi, " ").replace(/[\s.,:;()\-–]+/g, "");
+    return rest !== "";
+  }
+
   function zellText(v) {
     return (v === null || v === undefined) ? "" : String(v).trim();
   }
@@ -90,7 +103,8 @@
 
   /**
    * Liest die ZÜP-Liste. zeilen = Array von Arrays (erste Zeile = Excel-Zeile 1).
-   * Ergebnis: { eintraege: [{ name, zuep_bis, schulung_bis, schulung_bestanden }], zeilen }
+   * Ergebnis: { eintraege: [{ name, zuep_bis, schulung_bis, schulung_bestanden }], zeilen,
+   *             unklar: [{ zeile, name, zuep, schulung }] }  (Excel-Zeilennummer; Regel 15a)
    */
   function tabelleLesen(zeilen) {
     if (!zeilen || typeof zeilen.length !== "number") throw new Error(FEHLER_KOPF);
@@ -101,25 +115,31 @@
     }
     if (kopf < 0) throw new Error(FEHLER_KOPF);
 
-    var eintraege = [];
+    var eintraege = [], unklar = [];
     for (var r = kopf + 1; r < zeilen.length; r++) {
       var zeile = zeilen[r];
       if (!zeile || typeof zeile.length !== "number") continue;
       var name = zellText(zeile[sp.name]);
       if (!name) continue;
       var zuepZelle = zeile[sp.zuep], schulZelle = zeile[sp.schul];
-      var schulBis = datumAusZelle(schulZelle);
-      // „Bestanden“ ohne Datum zählt als gültige Schulung; „nicht bestanden“ nicht.
-      var bestanden = schulBis === null && typeof schulZelle === "string" &&
-        /bestanden/i.test(schulZelle) && !/nicht\s*bestanden/i.test(schulZelle);
-      eintraege.push({
+      // Entscheidung Max 2026-12-02 (Regel 15a): Unklarer Text zählt nicht als gültig
+      // (Farbe rot), die Zeile wird als Hinweis gemeldet. „bestanden“ ohne Datum ist unklar.
+      var zuepUnklar = zelleUnklar(zuepZelle), schulUnklar = zelleUnklar(schulZelle);
+      var schulBis = schulUnklar ? null : datumAusZelle(schulZelle);
+      if (schulBis === null && typeof schulZelle === "string" &&
+          /bestanden/i.test(schulZelle) && !/nicht\s*bestanden/i.test(schulZelle)) schulUnklar = true;
+      var eintrag = {
         name: name,
-        zuep_bis: datumAusZelle(zuepZelle),
+        zuep_bis: zuepUnklar ? null : datumAusZelle(zuepZelle),
         schulung_bis: schulBis,
-        schulung_bestanden: bestanden
-      });
+        schulung_bestanden: false
+      };
+      eintraege.push(eintrag);
+      if (zuepUnklar || schulUnklar) {
+        unklar.push({ zeile: r + 1, name: name, zuep: zuepUnklar, schulung: schulUnklar });
+      }
     }
-    return { eintraege: eintraege, zeilen: eintraege.length };
+    return { eintraege: eintraege, zeilen: eintraege.length, unklar: unklar };
   }
 
   // Buchstaben, die NFD nicht in Grundbuchstabe + Akzent zerlegt.
@@ -225,7 +245,8 @@
     stichtagPruefen(stichtag);
     return {
       zuep: gueltig(person.zuep_bis, stichtag),
-      schul: person.schulung_bestanden === true || gueltig(person.schulung_bis, stichtag)
+      // Regel 15a (2026-12-02): „bestanden“ ohne Datum zählt nicht mehr – auch nicht in alten Tresor-Ständen.
+      schul: gueltig(person.schulung_bis, stichtag)
     };
   }
 

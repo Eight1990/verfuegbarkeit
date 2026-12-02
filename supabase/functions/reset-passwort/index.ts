@@ -128,6 +128,12 @@ Deno.serve(async (req: Request) => {
     );
   }
 
+  // Pentest 2026-12 (P2-12): ein Admin-Konto wird hier nie geaendert.
+  const { data: zielAdmin, error: zielFehler } = await admin
+    .from("admins").select("user_id").eq("user_id", mitarbeiter.user_id).maybeSingle();
+  if (zielFehler) return antwort({ fehler: intern("Pruefen", zielFehler) }, 500);
+  if (zielAdmin) return antwort({ fehler: "Dieses Anmeldekonto gehoert einem Admin und wird hier nicht geaendert." }, 409);
+
   // --- Passwort setzen ----------------------------------------------
   const { error: setzFehler } = await admin.auth.admin.updateUserById(mitarbeiter.user_id, {
     password: pw,

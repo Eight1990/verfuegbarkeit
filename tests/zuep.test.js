@@ -53,8 +53,24 @@ test("tabelleLesen: Kopf in Zeile 4, alle Datumsformen", () => {
     { name: "Anna Beispiel", zuep_bis: "2027-12-31", schulung_bis: "2027-12-31", schulung_bestanden: false },
     { name: "Beispiel, Bert", zuep_bis: "2027-06-30", schulung_bis: "2027-06-30", schulung_bestanden: false },
     { name: "Carla Muster", zuep_bis: "2027-12-31", schulung_bis: "2027-02-01", schulung_bestanden: false },
-    { name: "Dora Probe", zuep_bis: "2028-01-15", schulung_bis: null, schulung_bestanden: true }
+    { name: "Dora Probe", zuep_bis: "2028-01-15", schulung_bis: null, schulung_bestanden: false }
   ]);
+  // Regel 15a: „Bestanden“ ohne Datum ist unklar → rot + Hinweis mit Excel-Zeile (Kopf in Zeile 4 → Dora in Zeile 8)
+  assert.deepStrictEqual(r.unklar, [{ zeile: 8, name: "Dora Probe", zuep: false, schulung: true }]);
+});
+
+test("tabelleLesen: unklarer Text mit Datum → null + Hinweis (Regel 15a)", () => {
+  const r = Z.tabelleLesen(tabelle([
+    zeile("ja", "Anna Beispiel", "beantragt 01.01.2030", "nicht bestanden am 2030-01-01"),
+    zeile("ja", "Bert Beispiel", "bis 31.12.2027", "Bestanden 01.03.2027"),
+    zeile("ja", "Carla Beispiel", "Termin 2030-02-01", "abgelaufen 01.01.2025"),
+    zeile("ja", "Dora Beispiel", "Erneuerung 2030-02-01", "Nicht bestanden")
+  ]));
+  assert.deepStrictEqual(r.eintraege.map((e) => [e.zuep_bis, e.schulung_bis]), [
+    [null, null], ["2027-12-31", "2027-03-01"], [null, null], [null, null]]);
+  assert.deepStrictEqual(r.unklar.map((u) => [u.name, u.zuep, u.schulung]), [
+    ["Anna Beispiel", true, true], ["Carla Beispiel", true, true], ["Dora Beispiel", true, false]]);
+  r.eintraege.forEach((e) => assert.strictEqual(e.schulung_bestanden, false));
 });
 
 test("tabelleLesen: Date-Objekt kurz vor Mitternacht (Zeitzonen-Kante) bleibt am Tag", () => {
@@ -104,7 +120,8 @@ test("tabelleLesen: leere Zeilen und Zeilen ohne Namen werden übersprungen", ()
 
 test("tabelleLesen: liest nur Name/ZÜP/Schulung – Passwort, Telefon usw. tauchen nirgends auf", () => {
   const r = Z.tabelleLesen(tabelle([zeile("ja", "Anna Beispiel", SERIE_2027_12_31, "Bestanden")]));
-  assert.deepStrictEqual(Object.keys(r).sort(), ["eintraege", "zeilen"]);
+  assert.deepStrictEqual(Object.keys(r).sort(), ["eintraege", "unklar", "zeilen"]);
+  r.unklar.forEach((u) => assert.deepStrictEqual(Object.keys(u).sort(), ["name", "schulung", "zeile", "zuep"]));
   r.eintraege.forEach((e) => assert.deepStrictEqual(Object.keys(e).sort(),
     ["name", "schulung_bestanden", "schulung_bis", "zuep_bis"]));
   const json = JSON.stringify(r);
@@ -243,7 +260,7 @@ const P = (zuep, schul, best) => ({ zuep_bis: zuep, schulung_bis: schul, schulun
 
 test("farbe: grün/gelb/rot", () => {
   assert.strictEqual(Z.farbe(P("2027-12-31", "2027-12-31"), ST), "gruen");
-  assert.strictEqual(Z.farbe(P("2027-12-31", null, true), ST), "gruen");
+  assert.strictEqual(Z.farbe(P("2027-12-31", null, true), ST), "gelb");   // alter Tresor-Stand „bestanden“ zählt nicht (Regel 15a)
   assert.strictEqual(Z.farbe(P("2027-12-31", null), ST), "gelb");
   assert.strictEqual(Z.farbe(P("2027-12-31", "2026-01-01"), ST), "gelb");
   assert.strictEqual(Z.farbe(P(null, null), ST), "rot");
@@ -265,7 +282,8 @@ test("farbe: ohne Person → null; kaputter Stichtag → Fehler", () => {
 
 test("datenfehler: Schulung gültig, ZÜP nicht", () => {
   assert.strictEqual(Z.datenfehler(P(null, "2027-12-31"), ST), true);
-  assert.strictEqual(Z.datenfehler(P("2026-12-05", null, true), ST), true);   // ZÜP am Vortag abgelaufen
+  assert.strictEqual(Z.datenfehler(P("2026-12-05", "2027-12-31"), ST), true);   // ZÜP am Vortag abgelaufen
+  assert.strictEqual(Z.datenfehler(P(null, null, true), ST), false);   // „bestanden“ ohne Datum zählt nicht (Regel 15a)
   assert.strictEqual(Z.datenfehler(P("2026-12-06", "2027-12-31"), ST), false);
   assert.strictEqual(Z.datenfehler(P(null, null), ST), false);
   assert.strictEqual(Z.datenfehler(P(null, "2026-12-05"), ST), false);        // Schulung abgelaufen → nur rot
@@ -282,7 +300,8 @@ test("Ablauf: Tabelle → zuordnen → farbe", () => {
     { personalnummer: "90001", name: "Anna Beispiel" }, { personalnummer: "90002", name: "Bert Beispiel" },
     { personalnummer: "90003", name: "Carla Beispiel" }, { personalnummer: "90004", name: "Dora Fehlt" }]);
   assert.deepStrictEqual(["90001", "90002", "90003", "90004"].map((pn) => Z.farbe(z.personen[pn], ST)),
-    ["gruen", "gelb", "rot", null]);
+    ["gelb", "gelb", "rot", null]);   // Regel 15a: „Bestanden“ ohne Datum zählt nicht → nur ZÜP = gelb
+  assert.deepStrictEqual(t.unklar.map((u) => u.name), ["Beispiel, Anna"]);
   assert.strictEqual(Z.datenfehler(z.personen["90003"], ST), true);
 });
 

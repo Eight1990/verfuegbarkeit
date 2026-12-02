@@ -276,6 +276,17 @@ Deno.serve(async (req: Request) => {
   // --- 5. Anwenden ---------------------------------------------------
   const probleme: string[] = [];
 
+  // Pentest 2026-12 (P2-11, P2-12): eigene Meldungen zeigen, fremde nur allgemein;
+  // ein Admin-Konto wird hier nie geaendert oder gesperrt.
+  const eigenerFehler = (text: string) => Object.assign(new Error(text), { eigen: true });
+  const fehlerText = (wo: string, e: any) => (e?.eigen ? e.message : intern(wo, e));
+  const { data: adminZeilen, error: adminFehler } = await admin.from("admins").select("user_id");
+  if (adminFehler) return antwort({ fehler: intern("admins", adminFehler) }, 500);
+  const adminKonten = new Set((adminZeilen ?? []).map((z: any) => z.user_id));
+  const keinAdmin = (id: string | null) => {
+    if (id && adminKonten.has(id)) throw eigenerFehler("Anmeldekonto gehoert einem Admin und wird nicht geaendert.");
+  };
+
   for (const [pn, pw] of liste) {
     try {
       const fp = fpNeu.get(pn)!;
@@ -292,9 +303,10 @@ Deno.serve(async (req: Request) => {
           // wird nie uebernommen (Fund B2-5).
           const gehoert = vergebeneKonten.get(bereitsDa.id);
           if (gehoert && gehoert !== pn) {
-            throw new Error("Anmeldekonto ist bereits einer anderen Personalnummer zugeordnet.");
+            throw eigenerFehler("Anmeldekonto ist bereits einer anderen Personalnummer zugeordnet.");
           }
           userId = bereitsDa.id;
+          keinAdmin(userId);
           const { error } = await admin.auth.admin.updateUserById(userId!, {
             password: pw,
             ban_duration: "none",
@@ -317,6 +329,7 @@ Deno.serve(async (req: Request) => {
           const aenderung: Record<string, unknown> = {};
           if (mussPasswortSetzen) aenderung.password = pw;
           if (mussEntsperren) aenderung.ban_duration = "none";
+          keinAdmin(userId);
           const { error } = await admin.auth.admin.updateUserById(userId, aenderung);
           if (error) throw error;
           // Neues Startpasswort: laufende Sitzungen der Person beenden.
@@ -343,7 +356,7 @@ Deno.serve(async (req: Request) => {
         );
       if (upsertFehler) throw upsertFehler;
     } catch (e: any) {
-      probleme.push(`${pn}: ${e?.message ?? String(e)}`);
+      probleme.push(`${pn}: ${fehlerText("anwenden", e)}`);
     }
   }
 
@@ -352,6 +365,7 @@ Deno.serve(async (req: Request) => {
     try {
       const vorhanden = bestand.get(pn);
       if (vorhanden?.user_id) {
+        keinAdmin(vorhanden.user_id);
         const { error } = await admin.auth.admin.updateUserById(vorhanden.user_id, {
           ban_duration: BAN_DAUER,
         });
@@ -365,7 +379,7 @@ Deno.serve(async (req: Request) => {
         .eq("personalnummer", pn);
       if (updFehler) throw updFehler;
     } catch (e: any) {
-      probleme.push(`${pn} (deaktivieren): ${e?.message ?? String(e)}`);
+      probleme.push(`${pn} (deaktivieren): ${fehlerText("deaktivieren", e)}`);
     }
   }
 

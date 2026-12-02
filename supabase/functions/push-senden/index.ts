@@ -282,12 +282,30 @@ async function verschluesseln(p256dhB64u: string, authB64u: string, klartext: Ui
   return verbinden(salz, rs, new Uint8Array([asPublic.length]), asPublic, chiffrat);
 }
 
+// Nur bekannte Push-Dienste (gleiche Liste wie der CHECK in 0017_push.sql), Pentest 2026-12 P2-9.
+const PUSH_DIENST = /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.push\.apple\.com)\//;
+function pushAdresseErlaubt(endpoint: unknown) {
+  if (typeof endpoint !== "string" || endpoint.length > 1000 || !PUSH_DIENST.test(endpoint)) return false;
+  try {
+    const u = new URL(endpoint);
+    return u.protocol === "https:" && !u.username && !u.password && !u.port;
+  } catch (_) {
+    return false;
+  }
+}
+
 // Ein Abo beliefern. Rueckgabe: "ok" | "weg" (404/410) | "fehler"
 async function senden(abo: any, nachricht: any, vapid: any, subject: string, ttl: number) {
   try {
+    if (!pushAdresseErlaubt(abo.endpoint)) {
+      console.error("Push: Adresse nicht erlaubt, uebersprungen");
+      return "fehler";
+    }
     const koerper = await verschluesseln(abo.p256dh, abo.auth, utf8(JSON.stringify(nachricht)));
     const res = await fetch(abo.endpoint, {
       method: "POST",
+      redirect: "manual",                         // keinen Weiterleitungen folgen
+      signal: AbortSignal.timeout(10000),         // haengender Dienst blockiert den Lauf nicht
       headers: {
         "Authorization": await vapidKopf(abo.endpoint, vapid, subject, Math.floor(Date.now() / 1000)),
         "Content-Encoding": "aes128gcm",
@@ -456,6 +474,12 @@ Deno.serve(async (req: Request) => {
     if (aktion === "boerse") {
       const id = Number(body?.angebot_id);
       if (!Number.isInteger(id) || id <= 0) return antwort({ fehler: "angebot_id fehlt." }, 400);
+      // Je Angebot nur einmal senden (Migration 0024, Pentest 2026-12 P2-10): Merker atomar setzen.
+      const { data: frei, error: merkFehler } = await db.from("boerse_angebot")
+        .update({ push_gesendet_am: new Date().toISOString() })
+        .eq("id", id).is("push_gesendet_am", null).select("id");
+      if (merkFehler) return antwort({ fehler: intern("boerse_angebot", merkFehler) }, 500);
+      if (!frei || !frei.length) return antwort({ geraete: 0, gesendet: 0, entfernt: 0, fehler: 0, schon: true });
       const { data, error } = await db.rpc("push_boerse_empfaenger", { p_angebot_id: id });
       if (error) return antwort({ fehler: intern("push_boerse_empfaenger", error) }, 500);
       return antwort(await alleSenden(db, data ?? [], nachrichtBoerse, (z) => ttlBis(z.schluss, 6 * 3600)));

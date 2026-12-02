@@ -9,6 +9,14 @@ const path = require("path");
 const JSZip = require("../vendor/jszip-3.10.1.min.js");
 const D = require("../dispo-export.js");
 
+// Pentest 2026-12 (P2-2): nur harmlose Formeln aus der Vorlage in die Kundendatei
+for (const f of ["SUM(C5:C9)", "C5+C6*2", "COUNTIF(B5:B30,\"x\")", "IF(A1>0,1,0)", "_xlfn.IFERROR(A1/B1,0)", "SUM(A1:A3)-1"])
+  assert.strictEqual(D.formelHarmlos(f), true, "erlaubt: " + f);
+for (const f of ["HYPERLINK(\"http://t.invalid\",\"x\")", "WEBSERVICE(\"http://t.invalid\")", "INDIRECT(\"A1\")",
+  "cmd|' /C calc'!A0", "[1]Tabelle1!A1", "Tabelle2!A1", "SUM(A1)+HYPERLINK(\"x\")", "x".repeat(1001)])
+  assert.strictEqual(D.formelHarmlos(f), false, "verboten: " + f);
+console.log("dispo-export (Formel-Filter): alle Pruefungen bestanden");
+
 const tage = ["2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23"];
 
 /*

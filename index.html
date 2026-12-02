@@ -264,6 +264,7 @@
   }
   .login-karte h1{font-size:23px;margin:0 0 18px;text-align:center;}
   .login-karte .feldblock{margin-bottom:14px;}
+  .captcha-platz:not(:empty){ margin: 8px 0 12px; display: flex; justify-content: center; }
   .login-wechsel{
     display:block;width:100%;margin-top:16px;background:none;border:none;
     color:var(--grau-hell);font-family:inherit;font-size:15px;
@@ -696,6 +697,7 @@
           <label class="feld" for="pw-eingabe" id="label-pw"></label>
           <input id="pw-eingabe" type="password" autocomplete="current-password" required>
         </div>
+        <div class="captcha-platz" id="captcha-ma"></div>
         <button type="submit" class="knopf-gross" id="btn-anmelden"></button>
       </form>
 
@@ -708,6 +710,7 @@
           <label class="feld" for="apw-eingabe" id="label-apw"></label>
           <input id="apw-eingabe" type="password" autocomplete="current-password" required>
         </div>
+        <div class="captcha-platz" id="captcha-admin"></div>
         <button type="submit" class="knopf-gross" id="btn-anmelden-admin"></button>
       </form>
 
@@ -738,6 +741,7 @@
           <label class="feld" for="pwa-wdh" id="label-pwa-wdh"></label>
           <input id="pwa-wdh" type="password" autocomplete="new-password" required>
         </div>
+        <div class="captcha-platz" id="captcha-pwa"></div>
         <button type="submit" class="knopf-gross" id="btn-pwa-speichern"></button>
       </form>
     </div>
@@ -1021,8 +1025,15 @@
            Betrieb der Anwendung (Art. 6 Abs. 1 lit. f DSGVO). GitHub ist nach dem Datenschutzrahmen EU-USA
            (EU-U.S. Data Privacy Framework) zertifiziert; für die USA besteht insoweit ein Angemessenheitsbeschluss
            der EU-Kommission (Art. 45 DSGVO). Ihre Angaben aus der App (Verfügbarkeiten, Planung, Name) gehen nicht
-           an GitHub. Alle Programmbausteine der Anwendung werden von derselben Adresse geladen; es werden keine
-           weiteren Drittanbieter (z. B. Content-Delivery-Netzwerke oder Schriftarten-Dienste) eingebunden.</p>
+           an GitHub. Alle Programmbausteine der Anwendung werden von derselben Adresse geladen. Einzige Ausnahme
+           ist die Sicherheitsprüfung bei der Anmeldung (siehe nächster Absatz).</p>
+        <p>Sicherheitsprüfung bei der Anmeldung: Zum Schutz vor automatisierten Anmeldeversuchen (z. B. Erraten von
+           Passwörtern) nutzen wir den Dienst Turnstile der Cloudflare, Inc. (USA). Beim Anmelden lädt die Seite dazu ein
+           Programm von Cloudflare. Cloudflare verarbeitet dabei technisch bedingt Ihre IP-Adresse sowie Angaben zu Browser
+           und Gerät, um Menschen von Programmen zu unterscheiden. Personalnummer und Passwort erhält Cloudflare nicht.
+           Rechtsgrundlage ist unser berechtigtes Interesse an der Sicherheit der Anwendung (Art. 6 Abs. 1 lit. f DSGVO).
+           Cloudflare ist nach dem Datenschutzrahmen EU-USA (EU-U.S. Data Privacy Framework) zertifiziert; für die USA
+           besteht insoweit ein Angemessenheitsbeschluss der EU-Kommission (Art. 45 DSGVO).</p>
         <p>Nur wenn Sie Benachrichtigungen einschalten: Die Nachrichten werden über den Push-Dienst zugestellt, den Ihr
            Browser vorgibt, also je nach Gerät über Google (Chrome, Android), Apple (iPhone, Safari) oder Mozilla (Firefox).
            Diese Anbieter sitzen teils in den USA. Der Inhalt der Nachricht ist verschlüsselt und für den Push-Dienst nicht
@@ -1118,7 +1129,11 @@ const CONFIG = {
   // Eigenes Passwort: gleiche Regel in der Edge Function passwort-setzen
   PASSWORT_MIN_EIGEN: 8,
   // Eigenes Passwort der Vertretung (Entscheidung Max 2026-11-27): gleiche Regel in passwort-setzen
-  PASSWORT_MIN_VERTRETUNG: 12
+  PASSWORT_MIN_VERTRETUNG: 12,
+  // Captcha (Cloudflare Turnstile) bei jeder Anmeldung, Entscheidung Max 2026-12-02 (CLAUDE.md Regel 15c).
+  // Site-Key ist oeffentlich (das Geheimnis steht nur im Supabase-Dashboard). Leer = Captcha aus.
+  // Reihenfolge: erst die App mit Key veroeffentlichen, DANN Captcha in Supabase einschalten.
+  TURNSTILE_SITEKEY: "0x4AAAAAAGc0EP7lEEy_g6Tz"
 };
 
 /* =====================================================================
@@ -1172,6 +1187,7 @@ const TEXTE_DE = {
   zu_admin:              "Admin-Anmeldung",
   zu_mitarbeiter:        "Zurück zur Mitarbeiter-Anmeldung",
   fehler_login:          "Personalnummer oder Passwort falsch.",
+  fehler_captcha:          "Die Sicherheitsprüfung (Captcha) hat nicht geklappt. Bitte die Seite neu laden und noch einmal versuchen.",
   fehler_login_admin:    "E-Mail oder Passwort falsch.",
   fehler_gesperrt:       "Dieser Zugang ist nicht mehr aktiv. Bitte im Büro melden.",
   fehler_kein_admin:     "Dieser Zugang hat keine Admin-Rechte.",
@@ -1362,6 +1378,7 @@ const UEBERSETZUNGEN = {
     seiten_titel: "Availability", login_titel_ma: "Log in", label_personalnummer: "Personnel number",
     label_passwort: "Password", btn_anmelden: "Log in",
     fehler_login: "Personnel number or password is wrong.",
+    fehler_captcha: "The security check (captcha) failed. Please reload the page and try again.",
     fehler_gesperrt: "This account is no longer active. Please contact the office.",
     fehler_kein_zugang: "Account not found. Please contact the office.",
     pwa_titel: "Set your own password",
@@ -1426,6 +1443,7 @@ const UEBERSETZUNGEN = {
     seiten_titel: "Доступність", login_titel_ma: "Вхід", label_personalnummer: "Табельний номер",
     label_passwort: "Пароль", btn_anmelden: "Увійти",
     fehler_login: "Неправильний табельний номер або пароль.",
+    fehler_captcha: "Перевірка безпеки (капча) не вдалася. Будь ласка, перезавантажте сторінку та спробуйте ще раз.",
     fehler_gesperrt: "Цей доступ більше не активний. Зверніться до офісу.",
     fehler_kein_zugang: "Доступ не знайдено. Зверніться до офісу.",
     pwa_titel: "Встановіть власний пароль",
@@ -1490,6 +1508,7 @@ const UEBERSETZUNGEN = {
     seiten_titel: "Müsaitlik", login_titel_ma: "Giriş", label_personalnummer: "Personel numarası",
     label_passwort: "Şifre", btn_anmelden: "Giriş yap",
     fehler_login: "Personel numarası veya şifre yanlış.",
+    fehler_captcha: "Güvenlik kontrolü (captcha) başarısız oldu. Lütfen sayfayı yenileyip tekrar deneyin.",
     fehler_gesperrt: "Bu hesap artık aktif değil. Lütfen ofise başvurun.",
     fehler_kein_zugang: "Hesap bulunamadı. Lütfen ofise başvurun.",
     pwa_titel: "Kendi şifrenizi belirleyin",
@@ -1554,6 +1573,7 @@ const UEBERSETZUNGEN = {
     seiten_titel: "Dostupnost", login_titel_ma: "Prijava", label_personalnummer: "Personalni broj",
     label_passwort: "Lozinka", btn_anmelden: "Prijavi se",
     fehler_login: "Personalni broj ili lozinka nisu tačni.",
+    fehler_captcha: "Sigurnosna provjera (captcha) nije uspjela. Molimo ponovo učitajte stranicu i pokušajte još jednom.",
     fehler_gesperrt: "Ovaj pristup više nije aktivan. Obratite se kancelariji.",
     fehler_kein_zugang: "Pristup nije pronađen. Obratite se kancelariji.",
     pwa_titel: "Postavite vlastitu lozinku",
@@ -1618,6 +1638,7 @@ const UEBERSETZUNGEN = {
     seiten_titel: "Dostupnost", login_titel_ma: "Prijava", label_personalnummer: "Personalni broj",
     label_passwort: "Lozinka", btn_anmelden: "Prijavi se",
     fehler_login: "Personalni broj ili lozinka nisu točni.",
+    fehler_captcha: "Sigurnosna provjera (captcha) nije uspjela. Molimo ponovno učitajte stranicu i pokušajte još jednom.",
     fehler_gesperrt: "Ovaj pristup više nije aktivan. Obratite se uredu.",
     fehler_kein_zugang: "Pristup nije pronađen. Obratite se uredu.",
     pwa_titel: "Postavite vlastitu lozinku",
@@ -1682,6 +1703,7 @@ const UEBERSETZUNGEN = {
     seiten_titel: "Dostupnost", login_titel_ma: "Prijava", label_personalnummer: "Personalni broj",
     label_passwort: "Lozinka", btn_anmelden: "Prijavi se",
     fehler_login: "Personalni broj ili lozinka nisu tačni.",
+    fehler_captcha: "Bezbednosna provera (captcha) nije uspela. Molimo ponovo učitajte stranicu i pokušajte još jednom.",
     fehler_gesperrt: "Ovaj pristup više nije aktivan. Obratite se kancelariji.",
     fehler_kein_zugang: "Pristup nije pronađen. Obratite se kancelariji.",
     pwa_titel: "Postavite sopstvenu lozinku",
@@ -1746,6 +1768,7 @@ const UEBERSETZUNGEN = {
     seiten_titel: "Rendelkezésre állás", login_titel_ma: "Bejelentkezés", label_personalnummer: "Törzsszám",
     label_passwort: "Jelszó", btn_anmelden: "Belépés",
     fehler_login: "A törzsszám vagy a jelszó hibás.",
+    fehler_captcha: "A biztonsági ellenőrzés (captcha) nem sikerült. Kérjük, töltse újra az oldalt, és próbálja újra.",
     fehler_gesperrt: "Ez a hozzáférés már nem aktív. Kérjük, forduljon az irodához.",
     fehler_kein_zugang: "A hozzáférés nem található. Kérjük, forduljon az irodához.",
     pwa_titel: "Állítson be saját jelszót",
@@ -1810,6 +1833,7 @@ const UEBERSETZUNGEN = {
     seiten_titel: "Disponibilitate", login_titel_ma: "Conectare", label_personalnummer: "Număr de personal",
     label_passwort: "Parolă", btn_anmelden: "Conectare",
     fehler_login: "Numărul de personal sau parola sunt greșite.",
+    fehler_captcha: "Verificarea de securitate (captcha) a eșuat. Vă rugăm să reîncărcați pagina și să încercați din nou.",
     fehler_gesperrt: "Acest acces nu mai este activ. Vă rugăm să vă adresați biroului.",
     fehler_kein_zugang: "Accesul nu a fost găsit. Vă rugăm să vă adresați biroului.",
     pwa_titel: "Setați propria parolă",
@@ -1874,6 +1898,7 @@ const UEBERSETZUNGEN = {
     seiten_titel: "Disponibilidad", login_titel_ma: "Iniciar sesión", label_personalnummer: "Número de personal",
     label_passwort: "Contraseña", btn_anmelden: "Iniciar sesión",
     fehler_login: "Número de personal o contraseña incorrectos.",
+    fehler_captcha: "La comprobación de seguridad (captcha) ha fallado. Vuelve a cargar la página e inténtalo de nuevo.",
     fehler_gesperrt: "Este acceso ya no está activo. Por favor, contacte con la oficina.",
     fehler_kein_zugang: "Acceso no encontrado. Por favor, contacte con la oficina.",
     pwa_titel: "Establezca su propia contraseña",
@@ -1938,6 +1963,7 @@ const UEBERSETZUNGEN = {
     seiten_titel: "Διαθεσιμότητα", login_titel_ma: "Σύνδεση", label_personalnummer: "Αριθμός προσωπικού",
     label_passwort: "Κωδικός", btn_anmelden: "Σύνδεση",
     fehler_login: "Ο αριθμός προσωπικού ή ο κωδικός είναι λάθος.",
+    fehler_captcha: "Ο έλεγχος ασφαλείας (captcha) απέτυχε. Φορτώστε ξανά τη σελίδα και δοκιμάστε πάλι.",
     fehler_gesperrt: "Αυτή η πρόσβαση δεν είναι πλέον ενεργή. Παρακαλούμε επικοινωνήστε με το γραφείο.",
     fehler_kein_zugang: "Η πρόσβαση δεν βρέθηκε. Παρακαλούμε επικοινωνήστε με το γραφείο.",
     pwa_titel: "Ορίστε τον δικό σας κωδικό",
@@ -2002,6 +2028,7 @@ const UEBERSETZUNGEN = {
     seiten_titel: "Dostępność", login_titel_ma: "Logowanie", label_personalnummer: "Numer personalny",
     label_passwort: "Hasło", btn_anmelden: "Zaloguj się",
     fehler_login: "Numer personalny lub hasło jest nieprawidłowe.",
+    fehler_captcha: "Kontrola bezpieczeństwa (captcha) nie powiodła się. Odśwież stronę i spróbuj ponownie.",
     fehler_gesperrt: "Ten dostęp nie jest już aktywny. Prosimy skontaktować się z biurem.",
     fehler_kein_zugang: "Nie znaleziono dostępu. Prosimy skontaktować się z biurem.",
     pwa_titel: "Ustaw własne hasło",
@@ -2248,6 +2275,61 @@ function loginFehler(text) {
   zeige(box);
 }
 
+// ---------- Captcha (Cloudflare Turnstile) ----------
+// Laedt das Skript erst beim Anmelden. Unsichtbar, solange Cloudflare keine Rueckfrage braucht.
+// Jedes Token gilt nur einmal: vor jedem Anmeldeversuch wird ein neues geholt.
+let turnstileLaedt = null;
+const captchaWidgets = {};
+function turnstileSkript() {
+  if (window.turnstile) return Promise.resolve(window.turnstile);
+  if (!turnstileLaedt) {
+    turnstileLaedt = new Promise((fertig, fehler) => {
+      const s = document.createElement("script");
+      s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      s.async = true;
+      s.onload = () => (window.turnstile ? fertig(window.turnstile) : fehler(new Error("captcha")));
+      s.onerror = () => { turnstileLaedt = null; s.remove(); fehler(new Error("captcha")); };
+      document.head.appendChild(s);
+    });
+  }
+  return turnstileLaedt;
+}
+// Liefert ein Token oder undefined (Captcha aus). Wirft bei Fehler/Zeitueberschreitung.
+async function captchaToken(platzId) {
+  if (!CONFIG.TURNSTILE_SITEKEY) return undefined;
+  // Lokale Vorschau: offizieller Cloudflare-Testschluessel (laesst immer durch), der echte gilt nur fuer eight1990.github.io
+  const lokal = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  const sitekey = lokal ? "1x00000000000000000000AA" : CONFIG.TURNSTILE_SITEKEY;
+  const ts = await turnstileSkript();
+  const w = captchaWidgets[platzId] || (captchaWidgets[platzId] = { id: null, ok: null, schlecht: null });
+  return new Promise((fertig, fehler) => {
+    const uhr = setTimeout(() => { w.ok = w.schlecht = null; fehler(new Error("captcha")); }, 120000);
+    w.ok = (t) => { clearTimeout(uhr); w.ok = w.schlecht = null; fertig(t); };
+    w.schlecht = () => { clearTimeout(uhr); w.ok = w.schlecht = null; fehler(new Error("captcha")); };
+    try {
+      if (w.id === null) {
+        w.id = ts.render("#" + platzId, {
+          sitekey: sitekey, appearance: "interaction-only", execution: "execute",
+          callback: (t) => { if (w.ok) w.ok(t); },
+          "error-callback": () => { if (w.schlecht) w.schlecht(); return true; },
+          "expired-callback": () => {}
+        });
+      } else {
+        ts.reset(w.id);
+      }
+      ts.execute(w.id);
+    } catch (e) { w.schlecht(); }
+  });
+}
+// Anmelden mit Captcha-Token. Rueckgabe wie signInWithPassword; captcha=true, wenn das Captcha scheiterte.
+async function anmeldenMitCaptcha(platzId, email, passwort) {
+  let token;
+  try { token = await captchaToken(platzId); }
+  catch (_) { return { error: { message: "captcha" }, captcha: true }; }
+  return sb.auth.signInWithPassword(token ? { email: email, password: passwort, options: { captchaToken: token } }
+    : { email: email, password: passwort });
+}
+
 async function anmeldenMitarbeiter() {
   const pn = $("pn-eingabe").value.trim();
   const pw = $("pw-eingabe").value;
@@ -2258,10 +2340,11 @@ async function anmeldenMitarbeiter() {
   loginFehler(null);
 
   const email = pn.toLowerCase() + "@" + CONFIG.EMAIL_DOMAIN;
-  const { error } = await sb.auth.signInWithPassword({ email: email, password: pw });
+  const { error, captcha } = await anmeldenMitCaptcha("captcha-ma", email, pw);
 
   if (error) {
     knopf.disabled = false;
+    if (captcha) { loginFehler(TEXTE.fehler_captcha); return; }
     // Bewusst immer dieselbe Meldung: sonst liesse sich ohne Passwort ablesen,
     // welche Personalnummern es gibt bzw. welche deaktiviert sind.
     loginFehler(TEXTE.fehler_login);
@@ -2291,9 +2374,10 @@ async function anmeldenAdmin() {
   knopf.disabled = true;
   loginFehler(null);
 
-  const { error } = await sb.auth.signInWithPassword({ email: mail, password: pw });
+  const { error, captcha } = await anmeldenMitCaptcha("captcha-admin", mail, pw);
   if (error) {
     knopf.disabled = false;
+    if (captcha) { loginFehler(TEXTE.fehler_captcha); return; }
     loginFehler(TEXTE.fehler_login_admin);
     return;
   }
@@ -2540,7 +2624,7 @@ async function pwAendernSpeichern() {
     : zustand.pwVertretungEmail;
   zustand.pwVertretungEmail = null;
   const { error } = email
-    ? await sb.auth.signInWithPassword({ email: email, password: neu })
+    ? await anmeldenMitCaptcha("captcha-pwa", email, neu)
     : { error: true };
   $("pwa-neu").value = "";
   $("pwa-wdh").value = "";
@@ -3598,6 +3682,31 @@ async function tresorZeileLesen(mitInhalt) {
 function tresorKlartextUebernehmen(inhalt) {
   tresor.inhalt = inhalt;
   stammProfileUebernehmen(inhalt.profile);
+  tresorFrischePruefen();
+}
+
+// Pentest 2026-12 P2-5: Rollback und fremde Aenderung erkennen. updated_at/by stehen geschuetzt in der Huelle
+// (AAD, nur mit dem Tresor-Schluessel faelschbar). Dieses Geraet merkt sich den neuesten gesehenen Stand.
+// Ein aelterer Stand = jemand hat eine alte Sicherung zurueckgespielt -> Warnung (blockiert nichts).
+const TRESOR_STAND_LS = "tresor_neuester_stand";
+function tresorFrischePruefen() {
+  const h = tresor.huelle;
+  const stand = h && typeof h.updated_at === "string" ? h.updated_at : "";
+  if (!stand) return;
+  let gesehen = null;
+  try { gesehen = JSON.parse(localStorage.getItem(TRESOR_STAND_LS) || "null"); } catch (_) { gesehen = null; }
+  if (gesehen && typeof gesehen.stand === "string" && stand < gesehen.stand) {
+    tresor.hinweis = "⚠ Achtung: Der Tresor hat einen älteren Stand (" + zeitpunktText(stand) + ") als zuletzt auf diesem Gerät gesehen (" +
+      zeitpunktText(gesehen.stand) + "). Vielleicht wurde eine alte Sicherung zurückgespielt. Bitte Profile prüfen" +
+      (istVertretung() ? " und Max Bescheid geben." : ".");
+    return;
+  }
+  const neu = !gesehen || gesehen.stand !== stand;
+  try { localStorage.setItem(TRESOR_STAND_LS, JSON.stringify({ stand: stand })); } catch (_) { /* nur Komfort */ }
+  // Max sieht einmal, wenn seit dem letzten Mal auf diesem Geraet ein anderes Konto (die Vertretung) gespeichert hat.
+  if (neu && gesehen && !istVertretung() && h.by && admin.userId && h.by !== admin.userId) {
+    tresor.hinweis = "Hinweis: Der Tresor wurde am " + zeitpunktText(stand) + " von deiner Vertretung geändert.";
+  }
 }
 
 function tresorZuruecksetzenGesperrt() {
@@ -5052,7 +5161,17 @@ async function zuepDateiAuswerten(datei) {
   const profile = Object.keys(stammProfile).map((pn) => ({ personalnummer: pn, name: stammProfile[pn].name }));
   const z = Z.zuordnen(t.eintraege, profile);
   return { personen: z.personen, gefunden: z.gefunden, nichtGefunden: z.nichtGefunden, mehrdeutig: z.mehrdeutig,
-    zeilen: t.zeilen, dateiname: String(datei.name || "").slice(0, 200), stand: alsIso(new Date()) };
+    zeilen: t.zeilen, unklar: t.unklar || [], dateiname: String(datei.name || "").slice(0, 200), stand: alsIso(new Date()) };
+}
+// Regel 15a: Zellen mit unklarem Text (z. B. „beantragt …“, „bestanden“ ohne Datum) zaehlen als nicht gueltig (rot).
+// Hinweis mit Excel-Zeile, damit Max die Liste korrigieren kann. Nur fuer Admin/Vertretung sichtbar.
+function zuepUnklarText(unklar) {
+  if (!unklar || !unklar.length) return "";
+  const teile = unklar.slice(0, 10).map((u) => "Zeile " + u.zeile + " (" + u.name + ": " +
+    [u.zuep ? "ZÜP" : "", u.schulung ? "Schulung" : ""].filter(Boolean).join(" + ") + ")");
+  return "Unklarer Eintrag in der ZÜP-Liste, zählt als nicht gültig: " + teile.join(", ") +
+    (unklar.length > 10 ? " und " + (unklar.length - 10) + " weitere" : "") +
+    ". Bitte dort nur „gültig bis TT.MM.JJJJ“ eintragen.";
 }
 // Stand verschluesselt im Tresor ablegen. Geschrieben wird nur bei Aenderung (oder alle 7 Tage fuer das Datum),
 // damit nicht jeder Download einen neuen Tresor-Stand erzeugt. Rueckgabe true = geschrieben.
@@ -5088,6 +5207,7 @@ async function zuepFuerExport() {
           // Im Hintergrund speichern: der Download wartet nie auf Supabase. Ein Fehler steht danach unter Einstellungen › ZÜP-Liste.
           zuepAblageFehler = null;
           zuepImTresorAblegen(e).catch((x) => { zuepAblageFehler = String((x && x.message) || x); });
+          if (e.unklar.length) hinweise.push(zuepUnklarText(e.unklar));
           return { personen: e.personen, quelle: "datei", stand: e.stand, hinweise: hinweise };
         }
         hinweise.push("Chrome hat das Lesen der ZÜP-Liste nicht erlaubt.");
@@ -5504,6 +5624,8 @@ function adminVorlage(ziel) {
   });
 }
 function vorlageEingabe() {
+  // Pentest 2026-12 P2-1: Die Dispo-Vorlage ersetzt nur der Haupt-Admin (Datenbank prueft das auch, Migration 0024)
+  if (istVertretung()) return el("p", "hinweisbox", "Die Dispo-Vorlage hochladen oder ersetzen kann nur Max.");
   const wrap = el("div");
   wrap.appendChild(el("div", "etikett", "Vorlage (.xlsm) wählen"));
   const vd = document.createElement("input");
@@ -7506,7 +7628,35 @@ async function dateiBytes(datei) {
   if (datei && datei.size > 20 * 1024 * 1024) {
     throw new Error("Die Datei ist zu groß (über 20 MB). Bitte die richtige Datei wählen.");
   }
-  return datei.arrayBuffer();
+  const puffer = await datei.arrayBuffer();
+  zipGroessePruefen(puffer);
+  return puffer;
+}
+
+// Schutz gegen Zip-Bomben (Pentest 2026-12 P2-16): .xlsx/.xlsm sind ZIP-Archive. Vor dem Entpacken
+// die angegebene entpackte Groesse aus dem Inhaltsverzeichnis summieren. Grenze 100 MB, 10000 Teile.
+// Kein ZIP (z. B. alte .xls) -> nichts zu pruefen.
+const ZIP_MAX_ENTPACKT = 100 * 1024 * 1024, ZIP_MAX_TEILE = 10000;
+function zipGroessePruefen(puffer) {
+  const zuGross = () => new Error("Die Datei ist entpackt zu groß oder beschädigt. Bitte die richtige Datei wählen.");
+  const b = puffer instanceof Uint8Array ? puffer : new Uint8Array(puffer);
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let ende = -1;
+  for (let i = b.length - 22; i >= 0 && i >= b.length - 65557; i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { ende = i; break; }
+  }
+  if (ende < 0) return;
+  const teile = dv.getUint16(ende + 10, true);
+  let pos = dv.getUint32(ende + 16, true), summe = 0;
+  if (teile === 0xffff || pos === 0xffffffff || teile > ZIP_MAX_TEILE) throw zuGross();
+  for (let n = 0; n < teile; n++) {
+    if (pos + 46 > b.length || dv.getUint32(pos, true) !== 0x02014b50) throw zuGross();
+    const groesse = dv.getUint32(pos + 24, true);
+    if (groesse === 0xffffffff) throw zuGross();
+    summe += groesse;
+    if (summe > ZIP_MAX_ENTPACKT) throw zuGross();
+    pos += 46 + dv.getUint16(pos + 28, true) + dv.getUint16(pos + 30, true) + dv.getUint16(pos + 32, true);
+  }
 }
 
 async function funktionRufen(name, koerper) {
@@ -8798,7 +8948,9 @@ async function autoVorlageAusDbLaden() {
   if (r.error) throw new Error("Vorlage konnte nicht geladen werden: " + r.error.message);
   const z = (r.data || []).find((x) => x.schluessel === "dispo_vorlage");
   if (z && z.inhalt_base64) {
-    auto.vorlage = { name: z.dateiname || "Dispo-Vorlage", bytes: base64AlsBytes(z.inhalt_base64), gespeichert: true };
+    const bytes = base64AlsBytes(z.inhalt_base64);
+    zipGroessePruefen(bytes);   // auch die gespeicherte Vorlage nicht blind entpacken (P2-16)
+    auto.vorlage = { name: z.dateiname || "Dispo-Vorlage", bytes: bytes, gespeichert: true };
   }
 }
 
@@ -10560,9 +10712,11 @@ function adminFedexMail(ziel) {
       if (r && r.error) { gespeichert.textContent = ""; zeigeMeldung("schlecht", fedexMailFehlerText(r.error)); return; }
       const wert = r && r.data && typeof r.data.wert === "string" ? r.data.wert : "";
       eingabe.value = wert;
+      zeigeWert(wert);
+      // Pentest 2026-12 P2-1: Empfaenger aendert nur der Haupt-Admin (Datenbank prueft das auch, Migration 0024)
+      if (istVertretung()) { zeigeMeldung("info", "Die Empfänger ändert nur Max."); return; }
       eingabe.disabled = false;
       speichern.disabled = false;
-      zeigeWert(wert);
     })
     .catch((e) => { gespeichert.textContent = ""; zeigeMeldung("schlecht", fedexMailFehlerText(e)); });
 
@@ -10618,7 +10772,8 @@ function adminZuep(ziel) {
     if (ohne.length) text += " Ohne Eintrag in der Liste (" + ohne.length + "): " +
       ohne.map((pn) => stammProfile[pn].name || "Nr. " + pn).slice(0, 15).join(", ") + (ohne.length > 15 ? " …" : "") + ".";
     text += geschrieben ? " Stand im Tresor gespeichert." : " Stand im Tresor war schon aktuell.";
-    zeigeMeldung(e.gefunden ? "gut" : "info", text);
+    if (e.unklar.length) text += " " + zuepUnklarText(e.unklar);
+    zeigeMeldung(e.gefunden && !e.unklar.length ? "gut" : "info", text);
   };
 
   const zeichnen = async () => {

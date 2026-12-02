@@ -62,6 +62,14 @@ function fpGeheimnis(serviceKey: string): string {
 }
 
 // Alle Sitzungen einer Person beenden (Funktion aus Migration 0014).
+// Pentest 2026-12 (P2-12): ein Admin-Konto wird hier nie geaendert oder gesperrt.
+async function istAdminKonto(admin: any, userId: string | null) {
+  if (!userId) return false;
+  const { data, error } = await admin.from("admins").select("user_id").eq("user_id", userId).maybeSingle();
+  if (error) throw error;
+  return !!data;
+}
+
 async function sitzungenBeenden(admin: any, userId: string) {
   try {
     const { error } = await admin.rpc("sitzungen_beenden", { p_user_id: userId, p_ausser: null });
@@ -166,6 +174,9 @@ Deno.serve(async (req: Request) => {
     try {
       let userId: string | null = vorhanden?.user_id ?? null;
       if (userId) {
+        if (await istAdminKonto(admin, userId)) {
+          return antwort({ fehler: "Dieses Anmeldekonto gehoert einem Admin und wird hier nicht geaendert." }, 409);
+        }
         const { error } = await admin.auth.admin.updateUserById(userId, { password: pw, ban_duration: "none" });
         if (error) throw error;
         await sitzungenBeenden(admin, userId);
@@ -178,6 +189,9 @@ Deno.serve(async (req: Request) => {
             return antwort({ fehler: "Anmeldekonto ist bereits einer anderen Personalnummer zugeordnet." }, 409);
           }
           userId = konto.id;
+          if (await istAdminKonto(admin, userId)) {
+            return antwort({ fehler: "Dieses Anmeldekonto gehoert einem Admin und wird hier nicht geaendert." }, 409);
+          }
           const { error } = await admin.auth.admin.updateUserById(userId!, { password: pw, ban_duration: "none" });
           if (error) throw error;
         } else {
@@ -209,6 +223,7 @@ Deno.serve(async (req: Request) => {
   // --- 3b. Deaktivieren -----------------------------------------------
   if (aktion === "deaktivieren") {
     const roh = Array.isArray(body?.personalnummern) ? body.personalnummern : [];
+    if (roh.length > MAX_DEAKTIVIEREN * 2) return antwort({ fehler: `Hoechstens ${MAX_DEAKTIVIEREN} auf einmal.` }, 400);
     const pns = Array.from(new Set(roh.map((x: any) => String(x ?? "").trim()).filter((x: string) => x))) as string[];
     if (!pns.length) return antwort({ fehler: "Keine Personalnummer angegeben." }, 400);
     if (pns.length > MAX_DEAKTIVIEREN) return antwort({ fehler: `Hoechstens ${MAX_DEAKTIVIEREN} auf einmal.` }, 400);
@@ -236,6 +251,7 @@ Deno.serve(async (req: Request) => {
       try {
         const z: any = nachPn.get(pn);
         if (z.user_id) {
+          if (await istAdminKonto(admin, z.user_id)) throw new Error("Admin-Konto, nicht gesperrt");
           const { error } = await admin.auth.admin.updateUserById(z.user_id, { ban_duration: BAN_DAUER });
           if (error) throw error;
           await sitzungenBeenden(admin, z.user_id);

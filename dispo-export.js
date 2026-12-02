@@ -303,6 +303,23 @@
     }).join('"');
   }
 
+  // Formeln, die in die Kundendatei dürfen: nur Rechnen und Zählen im eigenen Blatt.
+  // Keine Verweise auf andere Dateien/Blätter ([, !), kein DDE (|), keine Funktionen
+  // wie HYPERLINK, WEBSERVICE, INDIRECT. Pentest 2026-12 (P2-2).
+  var FORMEL_ERLAUBT = ["SUM", "SUMIF", "SUMIFS", "COUNT", "COUNTA", "COUNTBLANK", "COUNTIF", "COUNTIFS",
+    "IF", "IFERROR", "AND", "OR", "NOT", "MIN", "MAX", "AVERAGE", "ROUND", "ROUNDUP", "ROUNDDOWN", "ABS", "INT"];
+  function formelHarmlos(f) {
+    if (typeof f !== "string" || f.length > 1000) return false;
+    var ohneTexte = f.replace(/"(?:[^"]|"")*"/g, '""');
+    if (/[\[\]|!@{}]/.test(ohneTexte)) return false;
+    var re = /([A-Za-z_][A-Za-z0-9_.]*)\s*\(/g, m;
+    while ((m = re.exec(ohneTexte))) {
+      var name = m[1].toUpperCase().replace(/^_XLFN\./, "");
+      if (FORMEL_ERLAUBT.indexOf(name) < 0) return false;
+    }
+    return true;
+  }
+
   function formelLesen(zXml) {
     var m = /<f\b([^>]*?)(?:\/>|>([\s\S]*?)<\/f>)/.exec(zXml);
     if (!m) return null;
@@ -643,6 +660,8 @@
     });
     function zelleXml(ref, c) {
       var s = c.s !== null && c.s !== undefined ? ' s="' + c.s + '"' : "";
+      // Pentest 2026-12 (P2-2): nur harmlose Formeln aus der Vorlage übernehmen, sonst nur den Wert.
+      if (c.f && !formelHarmlos(c.f)) c = { s: c.s, f: null, art: c.art, typ: c.typ, wert: c.wert };
       if (c.f) {
         var t = c.art === "str" ? ' t="str"' : c.art === "roh" ? ' t="' + c.typ + '"' : "";
         return '<c r="' + ref + '"' + s + t + "><f>" + xmlText(c.f) + "</f>" +
@@ -745,6 +764,7 @@
     fedexDatei: fedexDatei,
     vorlageAnalysieren: vorlageAnalysieren,
     geteilteTexte: geteilteTexte,
-    serieAusIso: serieAusIso
+    serieAusIso: serieAusIso,
+    formelHarmlos: formelHarmlos
   };
 });

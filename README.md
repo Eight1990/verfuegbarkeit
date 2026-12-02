@@ -917,7 +917,7 @@ Was hier umgesetzt ist:
   einen Hash. Zusätzlich liegt in der Datenbank ein nicht umkehrbarer Prüfwert,
   der für niemanden lesbar ist.
 - **Daten in Frankfurt** (Region `eu-central-1`), mit abgeschlossenem DPA.
-- **Kein Tracking**, keine Analyse-Cookies, keine externen Schriftarten, keine Drittanbieter-Skripte (alle Bibliotheken liegen im Ordner `vendor/`). Im
+- **Kein Tracking**, keine Analyse-Cookies, keine externen Schriftarten, keine Drittanbieter-Skripte (alle Bibliotheken liegen im Ordner `vendor/`). Einzige Ausnahme: das Captcha Cloudflare Turnstile beim Anmelden, sobald `CONFIG.TURNSTILE_SITEKEY` gesetzt ist (Entscheidung Max 2026-12-02). Im
   Gerätespeicher liegen nur die technisch nötige Anmeldesitzung und — bei
   Admins mit dem Haken „Auf diesem Gerät merken" — der nicht exportierbare
   Tresor-Schlüssel (IndexedDB), der beim Abmelden gelöscht wird.
