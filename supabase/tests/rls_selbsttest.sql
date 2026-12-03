@@ -474,10 +474,12 @@ begin
 
   execute 'set local role authenticated';
 
-  select count(*) into v_zahl from public.planung_stand where kw_start_datum = '2000-01-03';
+  -- Seit 0026 nur ueber planung_stand_lesen (ohne Admin-Felder)
+  select count(*) into v_zahl from public.planung_stand_lesen(array['2000-01-03'::date])
+   where anzahl is null and fedex_datei_am is null;
   v_nr := v_nr + 1;
   return query select v_nr,
-    'Mitarbeiter liest planung_stand'::text,
+    'Mitarbeiter liest planung_stand (ueber planung_stand_lesen, 0026)'::text,
     '1 Zeile'::text, v_zahl::text, (v_zahl = 1);
 
   select count(*) into v_zahl from public.planung_historie;
@@ -582,7 +584,8 @@ begin
   v_nr := v_nr + 1;
   return query select v_nr,
     'Uebernahme ohne Berechtigung (0016)'::text,
-    'nicht_berechtigt'::text, coalesce(v_json->>'grund', v_json::text), (v_json->>'grund' = 'nicht_berechtigt');
+    -- seit 0024 (P2-14) einheitlich „vergeben“: verraet nicht, ob es das Angebot gibt
+    'vergeben'::text, coalesce(v_json->>'grund', v_json::text), (v_json->>'grund' = 'vergeben');
 
   v_json := public.boerse_uebernehmen(v_ang1);
   select count(*) into v_zahl from public.planung
@@ -1347,11 +1350,23 @@ begin
        set inhalt_base64 = encode(convert_to(jsonb_set(v_h, '{ct}', to_jsonb('U1RBTkQ' || v_zahl2))::text, 'UTF8'), 'base64')
      where schluessel = 'stammliste_tresor';
   end loop;
-  select count(*) into v_zahl from public.app_dateien_historie where schluessel = 'stammliste_tresor';
+  -- Seit 0024 (P2-3): die neuesten 20 plus der erste Stand je Tag (60 Tage).
+  -- Geprueft: mindestens 20 Staende und keiner ausserhalb dieser Regel.
+  select count(*) into v_zahl2 from public.app_dateien_historie where schluessel = 'stammliste_tresor';
+  select count(*) into v_zahl from public.app_dateien_historie h
+   where h.schluessel = 'stammliste_tresor'
+     and h.id not in (select h2.id from public.app_dateien_historie h2
+                       where h2.schluessel = 'stammliste_tresor' order by h2.id desc limit 20)
+     and not (h.gesichert_am >= now() - interval '60 days'
+              and h.id = (select min(h3.id) from public.app_dateien_historie h3
+                           where h3.schluessel = h.schluessel
+                             and (h3.gesichert_am at time zone 'Europe/Berlin')::date
+                               = (h.gesichert_am at time zone 'Europe/Berlin')::date));
   v_nr := v_nr + 1;
   return query select v_nr,
-    'Tresor-Historie behaelt hoechstens 20 Staende (0018)'::text,
-    '20'::text, v_zahl::text, (v_zahl = 20);
+    'Tresor-Historie: neueste 20 + erster Stand je Tag (0018/0024)'::text,
+    'mind. 20, 0 ausserhalb'::text, (v_zahl2 || ' Staende, ' || v_zahl || ' ausserhalb')::text,
+    (v_zahl2 >= 20 and v_zahl = 0);
 
   select count(*) into v_zahl from information_schema.columns
    where table_schema = 'public' and table_name = 'admins'
