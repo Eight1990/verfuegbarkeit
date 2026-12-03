@@ -35,7 +35,7 @@
 // Der Service-Role-Key steckt ausschliesslich hier auf dem Server.
 // =====================================================================
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const EMAIL_DOMAIN_MITARBEITER = "ma.zig.invalid";
 const EMAIL_MAX_LAENGE = 254;

@@ -11,7 +11,7 @@
 // ausschliesslich hier auf dem Server, niemals im Browser.
 // =====================================================================
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 // ---------------------------------------------------------------------
 // Einstellungen - hier anpassen, falls sich eure Nummernkreise aendern
@@ -34,7 +34,7 @@ const cors = {
 function antwort(daten: unknown, status = 200) {
   return new Response(JSON.stringify(daten), {
     status,
-    headers: { ...cors, "Content-Type": "application/json" },
+    headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 }
 

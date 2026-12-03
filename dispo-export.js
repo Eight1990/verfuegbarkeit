@@ -18,8 +18,9 @@
   var BLATT = "xl/worksheets/sheet1.xml";
   var MAPPE = "xl/workbook.xml";
 
+  // Steuerzeichen sind in XML 1.0 verboten und machen die Datei kaputt (Pentest P2-20)
   function xmlText(s) {
-    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    return String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   }
   function entXml(s) {
     return String(s).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"')

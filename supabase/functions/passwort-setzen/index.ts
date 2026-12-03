@@ -17,7 +17,7 @@
 // gesetzt, damit das Flag nicht ohne echte Aenderung fallen kann.
 // =====================================================================
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const EIGEN_PASSWORT_MIN_LAENGE = 8;
 const VERTRETUNG_PASSWORT_MIN_LAENGE = 12;  // gleiche Zahl in index.html (CONFIG.PASSWORT_MIN_VERTRETUNG)
@@ -34,7 +34,7 @@ const cors = {
 function antwort(daten: unknown, status = 200) {
   return new Response(JSON.stringify(daten), {
     status,
-    headers: { ...cors, "Content-Type": "application/json" },
+    headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 }
 

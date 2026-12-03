@@ -302,6 +302,7 @@ window.__LOG=[];
    if(n==="einstellung_setzen"){if(ALS)return{data:null,error:{message:"Nur fuer Admins."}};if(a.p_schluessel!=="push_erinnerung_stunden")return{data:null,error:{message:"Diese Einstellung kann hier nicht geaendert werden."}};const w=String(a.p_wert||"");if(w&&!/^[0-9]{1,3}(,[0-9]{1,3}){0,2}$/.test(w))return{data:null,error:{message:"Erinnerungszeiten: 1 bis 3 Zahlen, mit Komma getrennt (z. B. 24,3)."}};__store.app_einstellungen=(__store.app_einstellungen||[]).filter(x=>x.schluessel!==a.p_schluessel);__store.app_einstellungen.push({schluessel:a.p_schluessel,wert:w});__save();return{data:{ok:true},error:null};}
    if(n==="muss_passwort_aendern")return{data:!ALS&&vertretungMussPw(aktUid()),error:null};
    if(n==="aktive_woche"||n==="get_or_create_week")return{data:START,error:null};
+   if(n==="planung_stand_lesen"){const adm=!ALS&&istAdminAktiv(aktUid());const kws=a.p_kws||[];return{data:(__store.planung_stand||[]).filter(s=>kws.includes(s.kw_start_datum)).map(s=>({kw_start_datum:s.kw_start_datum,aktualisiert_am:s.aktualisiert_am,anzahl:adm?s.anzahl:null,fedex_datei_am:adm?(s.fedex_datei_am||null):null})),error:null};}
    if(n==="wochen_vorausanlegen"){for(let i=0;i<4;i++)wocheAnlegen(plusTage(START,7*i));__save();return{data:4,error:null};}
    if(n==="woche_aus_standard_neu_laden"){schichtenAusStandard(a.p_kw_start);__save();__LOG.push("neu_laden "+a.p_kw_start);return{data:15,error:null};}
    if(n==="tag_sperren"){const t=__store.week_days.find(x=>x.datum===a.p_datum);if(!t)return{data:null,error:{message:"Tag nicht gefunden"}};
@@ -633,7 +634,8 @@ function indexBauen() {
     // Push sichtbar machen: Wegwerf-Schluessel nur fuer die Vorschau (ist der echte schon eingetragen, bleibt er)
     .replace('const PUSH_VAPID_OEFFENTLICH = "";', 'const PUSH_VAPID_OEFFENTLICH = "' + VORSCHAU_VAPID + '";');
   if (html.indexOf("window.__DATA") < 0) throw new Error("Supabase-Skriptzeile in index.html nicht gefunden");
-  return html;
+  // CSP wie live, nur mit den Pruefsummen der Vorschau-Fassung (Fake-Skript statt supabase-js)
+  return require("./csp.js").eintragen(html);
 }
 indexBauen();
 const LIVE = { "/index.html": indexBauen };

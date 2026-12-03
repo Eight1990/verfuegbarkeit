@@ -28,6 +28,11 @@
 --      app_dateien_historie (max. 20, lesbar nur fuer den Haupt-Admin).
 --  12. die Abgabe fuer eine Person (Migration 0019) nur Admins erlaubt ist
 --      (Haupt-Admin oder aktive Vertretung, is_admin() aus 0018).
+--  14. vor dem Vertragsbeginn (0022) und im Urlaub (0023) nichts eingetragen,
+--      eingeplant oder per Boerse vergeben werden kann (auch nicht durch
+--      den Admin, 0024), Mitarbeitende keine Wochen anlegen und im
+--      Planungsstand keine Admin-Felder sehen (0025/0026) und keine
+--      Trigger-Funktion von aussen ausfuehrbar ist (0025).
 --
 -- VORHER: es muessen mindestens ZWEI aktive Personalnummern angelegt sein.
 --         Am einfachsten: im Admin-Bereich die Datei
@@ -1723,6 +1728,153 @@ begin
     '0 Zeilen'::text, v_zahl::text, (v_zahl = 0);
 
   execute 'reset role';
+
+  -- ------------------------------------------------------------------
+  -- 14. Sperre vor Vertragsbeginn und Urlaub (0022/0023/0024) und
+  --     Rechte-Reste aus dem Pentest 2026-12 (0025/0026)
+  -- ------------------------------------------------------------------
+  update public.employees set muss_pw_aendern = false, einsatz_ab = v_datum + 1
+   where personalnummer = v_a_pn;
+  update public.employees set einsatz_ab = v_datum + 1
+   where personalnummer = v_b_pn;
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_a_user, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+
+  v_text := coalesce(public.tag_gesperrt(v_a_pn, v_datum), '(keine)');
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Eigener Tag vor Vertragsbeginn gesperrt (0022)'::text,
+    'einsatz'::text, v_text, (v_text = 'einsatz');
+
+  v_text := coalesce(public.tag_gesperrt(v_b_pn, v_datum), '(keine)');
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Fremde Sperre abfragbar (0022)'::text,
+    '(keine)'::text, v_text, (v_text = '(keine)');
+
+  begin
+    insert into public.availability (personalnummer, datum, schicht_id)
+    values (v_a_pn, v_datum, v_schicht);
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Verfuegbarkeit vor Vertragsbeginn direkt eintragen (0022)'::text,
+      'abgelehnt'::text, 'FEHLER: war moeglich'::text, false;
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Verfuegbarkeit vor Vertragsbeginn direkt eintragen (0022)'::text,
+      'abgelehnt'::text, ('abgelehnt (' || sqlstate || ')')::text, true;
+  end;
+
+  -- Urlaub: Zeile als Datenbank-Admin anlegen, dann als Mitarbeiter pruefen
+  execute 'reset role';
+  update public.employees set einsatz_ab = null where personalnummer in (v_a_pn, v_b_pn);
+  insert into public.urlaub (personalnummer, von, bis) values (v_a_pn, v_datum, v_datum);
+  execute 'set local role authenticated';
+
+  v_text := coalesce(public.tag_gesperrt(v_a_pn, v_datum), '(keine)');
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Eigener Urlaubstag gesperrt (0023)'::text,
+    'urlaub'::text, v_text, (v_text = 'urlaub');
+
+  begin
+    insert into public.availability (personalnummer, datum, schicht_id)
+    values (v_a_pn, v_datum, v_schicht);
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Verfuegbarkeit im Urlaub direkt eintragen (0023)'::text,
+      'abgelehnt'::text, 'FEHLER: war moeglich'::text, false;
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Verfuegbarkeit im Urlaub direkt eintragen (0023)'::text,
+      'abgelehnt'::text, ('abgelehnt (' || sqlstate || ')')::text, true;
+  end;
+
+  begin
+    insert into public.urlaub (personalnummer, von, bis) values (v_a_pn, v_datum, v_datum);
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Urlaub direkt in die Tabelle schreiben (0023)'::text,
+      'abgelehnt'::text, 'FEHLER: war moeglich'::text, false;
+  exception when others then
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Urlaub direkt in die Tabelle schreiben (0023)'::text,
+      'abgelehnt'::text, ('abgelehnt (' || sqlstate || ')')::text, true;
+  end;
+
+  -- Mitarbeiter: Wochenanlage ohne Wirkung, Planungsstand ohne Admin-Felder (0025/0026)
+  v_zahl := public.wochen_vorausanlegen();
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Mitarbeiter loest Wochenanlage aus (0025)'::text,
+    '0'::text, v_zahl::text, (v_zahl = 0);
+
+  select count(*) into v_zahl
+    from public.planung_stand_lesen(array[v_kw, v_kw + 7, v_kw - 7])
+   where anzahl is not null or fedex_datei_am is not null;
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Mitarbeiter sieht Anzahl/FedEx-Zeitpunkt im Planungsstand (0025)'::text,
+    '0 Zeilen'::text, v_zahl::text, (v_zahl = 0);
+
+  execute 'reset role';
+  v_text := case
+    when has_table_privilege('authenticated', 'public.planung_stand', 'select')
+    then 'lesbar' else 'gesperrt' end;
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'planung_stand direkt lesbar fuer Angemeldete (0026)'::text,
+    'gesperrt'::text, v_text, (v_text = 'gesperrt');
+
+  select count(*) into v_zahl
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and p.prorettype = 'trigger'::regtype
+     and (has_function_privilege('anon', p.oid, 'execute')
+          or has_function_privilege('authenticated', p.oid, 'execute'));
+  v_nr := v_nr + 1;
+  return query select v_nr,
+    'Trigger-Funktionen von aussen ausfuehrbar (0025)'::text,
+    '0'::text, v_zahl::text, (v_zahl = 0);
+
+  -- Admin plant A am Urlaubstag ein bzw. gibt ihm eine Boersen-Schicht (0024)
+  if v_haupt is not null then
+    perform set_config('request.jwt.claims',
+      json_build_object('sub', v_haupt, 'role', 'authenticated')::text, true);
+    execute 'set local role authenticated';
+    begin
+      perform public.planung_ersetzen(v_kw, jsonb_build_array(jsonb_build_object(
+        'personalnummer', v_a_pn, 'datum', v_datum, 'schicht_id', 'FRUEH',
+        'beginn', '04:00', 'ende', '07:00')));
+      v_nr := v_nr + 1;
+      return query select v_nr,
+        'Admin plant Person im Urlaub ein (0024)'::text,
+        'abgelehnt'::text, 'FEHLER: war moeglich'::text, false;
+    exception when others then
+      v_nr := v_nr + 1;
+      return query select v_nr,
+        'Admin plant Person im Urlaub ein (0024)'::text,
+        'abgelehnt: Nicht einplanbar'::text, left(sqlerrm, 60)::text, (sqlerrm like 'Nicht einplanbar%');
+    end;
+
+    begin
+      v_json := public.boerse_freigeben(v_kw, v_datum, 'FRUEH', '04:00', '07:00', null, array[v_a_pn]);
+      v_nr := v_nr + 1;
+      return query select v_nr,
+        'Boersen-Schicht fuer Person im Urlaub freigegeben (0024)'::text,
+        '0 Berechtigte'::text, ((v_json->>'berechtigt') || ' Berechtigte')::text,
+        ((v_json->>'berechtigt') = '0');
+    exception when others then
+      v_nr := v_nr + 1;
+      return query select v_nr,
+        'Boersen-Schicht fuer Person im Urlaub freigegeben (0024)'::text,
+        '0 Berechtigte'::text, ('Fehler: ' || left(sqlerrm, 60))::text, false;
+    end;
+    execute 'reset role';
+  end if;
 
   update public.employees
      set aktiv = true, muss_pw_aendern = v_a_flag

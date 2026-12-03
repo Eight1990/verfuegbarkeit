@@ -6,7 +6,7 @@
 // naechsten Login ein eigenes Passwort setzen (siehe passwort-setzen).
 // =====================================================================
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 // Startpasswort: mindestens 10 Zeichen (Fund B4-3)
 const PASSWORT_MIN_LAENGE = 10;
@@ -23,7 +23,7 @@ const cors = {
 function antwort(daten: unknown, status = 200) {
   return new Response(JSON.stringify(daten), {
     status,
-    headers: { ...cors, "Content-Type": "application/json" },
+    headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 }
 

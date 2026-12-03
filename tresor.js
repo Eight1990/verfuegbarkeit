@@ -249,6 +249,7 @@
     var pn = String(p.personalnummer == null ? "" : p.personalnummer).trim();
     var name = String(p.name == null ? "" : p.name).trim();
     if (!pn) throw new Error("Tresor: Profil Nr. " + (index + 1) + " hat keine Personalnummer.");
+    if (!PN_MUSTER.test(pn) || pn === "__proto__") throw new Error("Tresor: Profil Nr. " + (index + 1) + " hat eine ungültige Personalnummer."); // Pentest P2-21
     if (!name) throw new Error("Tresor: Profil " + pn + " hat keinen Namen.");
     // Zusaetzliche Sperre: kein Freitextfeld darf ein Passwort aus der Excel enthalten
     // (Personalnummer ausgenommen: ein Startpasswort gleich der Nummer ist kein Leck)

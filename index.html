@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-djEOK7yoq50BkyJbzqz1ScSlSZ2AMO62Hvt7qbLKqqs=' https://challenges.cloudflare.com; style-src 'self' 'sha256-pW7Mc3yGZdCTFFNwu70/BaDK3JfX5I0kcv5SF4C3C3Y=' 'sha256-3QR+iKmli6h3gemxCbP3hhXWzSGpD2TcR3HhxaxKmHo='; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://egrttdarpmqhczntsqzh.supabase.co wss://egrttdarpmqhczntsqzh.supabase.co; frame-src https://challenges.cloudflare.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="light">
@@ -255,6 +256,7 @@
   }
   #bestaetigung .kreis svg{width:70px;height:70px;}
   #bestaetigung .wort{font-size:32px;font-weight:bold;}
+  #bestaetigung-zeit{margin-top:8px;font-size:17px;opacity:.85;}
 
   /* ---------- Login ---------- */
   .login-huelle{max-width:420px;margin:0 auto;padding:24px 16px 60px;}
@@ -881,7 +883,7 @@
     <svg viewBox="0 0 24 24"><path d="M4 13l5 5 11-12" stroke="#4D4D4D" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </div>
   <div class="wort" id="bestaetigung-wort"></div>
-  <div id="bestaetigung-zeit" style="margin-top:8px;font-size:17px;opacity:.85"></div>
+  <div id="bestaetigung-zeit"></div>
 </div>
 
 <footer class="fuss" id="fuss"></footer>
@@ -2763,6 +2765,12 @@ const dauerMin = (p) => {
 const ma = { ansicht: "start", planung: null, woche: 0, tag: null, boerse: null };
 
 // Laedt laufende und naechste Woche. Ergebnis wird fuer Startseite und Kalender gemeinsam genutzt.
+// Planungsstand nur ueber die Lese-Funktion (Pentest P2-17, Migration 0025/0026).
+// Mitarbeitende bekommen nur Woche und Zeitpunkt, Admins auch anzahl und fedex_datei_am.
+function planungStandLesen(kws) {
+  return sb.rpc("planung_stand_lesen", { p_kws: Array.isArray(kws) ? kws : [kws] });
+}
+
 async function planungDatenLaden() {
   const diese = montagIso(new Date());
   const kws = [diese, addTage(diese, 7)];
@@ -2771,9 +2779,7 @@ async function planungDatenLaden() {
       .select("datum, schicht_id, beginn, ende, kw_start_datum")
       .in("kw_start_datum", kws)
       .order("datum").order("beginn"),
-    sb.from("planung_stand")
-      .select("kw_start_datum, aktualisiert_am")
-      .in("kw_start_datum", kws),
+    planungStandLesen(kws),
     // Handynummer steht bewusst nicht im Code, sondern in Supabase; fehlt sie, bleibt nur die Buero-Nummer
     sb.from("app_einstellungen").select("wert").eq("schluessel", "kontakt_handy").maybeSingle()
   ]);
@@ -4225,7 +4231,7 @@ async function adminStatusLaden() {
   const r = await Promise.all([
     sb.from("employees").select("personalnummer").eq("aktiv", true),
     sb.from("submissions").select("personalnummer").eq("kw_start_datum", kw),
-    sb.from("planung_stand").select("kw_start_datum, aktualisiert_am, anzahl").in("kw_start_datum", kws),
+    planungStandLesen(kws),
     sb.from("planung").select("kw_start_datum, personalnummer").in("kw_start_datum", kws),
     sb.from("app_dateien").select("schluessel, dateiname, aktualisiert_am, version"),
     sb.from("week_days").select("datum, gesperrt").eq("kw_start_datum", kw)
@@ -4964,7 +4970,7 @@ async function boerseDatenHolen(kw) {
       .eq("kw_start_datum", kw),
     sb.from("planung").select("personalnummer, datum, schicht_id, beginn, ende").eq("kw_start_datum", kw),
     sb.from("planung_aenderungen").select("aktion, am").eq("kw_start_datum", kw),
-    sb.from("planung_stand").select("kw_start_datum, aktualisiert_am, anzahl, fedex_datei_am").eq("kw_start_datum", kw),
+    planungStandLesen([kw]),
     sb.from("week_shifts").select("datum, schicht_id, name, beginn, ende, aktiv, sortierung").eq("kw_start_datum", kw),
     sb.from("employees").select("personalnummer").eq("aktiv", true),
     verfuegbarkeitenSeitenweise(kw)
@@ -8876,7 +8882,7 @@ function adminWoche(ziel) {
 async function autoStandLaden() {
   const kw = auto.kw;
   const [stand, bisher] = await Promise.all([
-    sb.from("planung_stand").select("kw_start_datum, aktualisiert_am, anzahl").eq("kw_start_datum", kw),
+    planungStandLesen([kw]),
     sb.from("planung").select("personalnummer, datum, schicht_id, beginn").eq("kw_start_datum", kw)
   ]);
   if (stand.error || bisher.error || auto.kw !== kw) return false;
@@ -8912,7 +8918,7 @@ async function autoLaden() {
     const d = await exportDatenHolen(kw);
     if (nr !== auto.ladeNr || kw !== admin.kw) return;
     const [stand, bisher] = await Promise.all([
-      sb.from("planung_stand").select("kw_start_datum, aktualisiert_am, anzahl").eq("kw_start_datum", kw),
+      planungStandLesen([kw]),
       sb.from("planung").select("personalnummer, datum, schicht_id, beginn").eq("kw_start_datum", kw)
     ]);
     if (nr !== auto.ladeNr || kw !== admin.kw) return;
@@ -9268,7 +9274,7 @@ async function autoVeroeffentlichen(btn) {
   auto.veroeffentlicht = true;
   try {
     const [stand, bisher] = await Promise.all([
-      sb.from("planung_stand").select("kw_start_datum, aktualisiert_am, anzahl").eq("kw_start_datum", kw),
+      planungStandLesen([kw]),
       sb.from("planung").select("personalnummer, datum, schicht_id, beginn").eq("kw_start_datum", kw)
     ]);
     auto.stand = (stand.data || []).find((s) => s.kw_start_datum === kw) || auto.stand;
