@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-djEOK7yoq50BkyJbzqz1ScSlSZ2AMO62Hvt7qbLKqqs=' https://challenges.cloudflare.com; style-src 'self' 'sha256-pW7Mc3yGZdCTFFNwu70/BaDK3JfX5I0kcv5SF4C3C3Y=' 'sha256-3QR+iKmli6h3gemxCbP3hhXWzSGpD2TcR3HhxaxKmHo='; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://egrttdarpmqhczntsqzh.supabase.co wss://egrttdarpmqhczntsqzh.supabase.co; frame-src https://challenges.cloudflare.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-6VoPnJlsq/hg0+OlRcLsiGqS73gQ1kVyYb+Ieh29eT4=' https://challenges.cloudflare.com; style-src 'self' 'sha256-Y+haz7s4Goe3tDFJ6jkItR78n45dR3Cdb3qGuxNi6BE=' 'sha256-3QR+iKmli6h3gemxCbP3hhXWzSGpD2TcR3HhxaxKmHo='; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://egrttdarpmqhczntsqzh.supabase.co wss://egrttdarpmqhczntsqzh.supabase.co; frame-src https://challenges.cloudflare.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="light">
@@ -257,6 +257,9 @@
   #bestaetigung .kreis svg{width:70px;height:70px;}
   #bestaetigung .wort{font-size:32px;font-weight:bold;}
   #bestaetigung-zeit{margin-top:8px;font-size:17px;opacity:.85;}
+  #mfa-qr{display:block;width:200px;height:200px;margin:12px auto;background:#fff;}
+  .mfa-geheim{font:600 15px/1.5 monospace;word-break:break-all;background:#F2F2F2;padding:8px;border-radius:6px;margin:6px 0 12px;}
+  #mfa-code{font-size:22px;letter-spacing:4px;text-align:center;}
 
   /* ---------- Login ---------- */
   .login-huelle{max-width:420px;margin:0 auto;padding:24px 16px 60px;}
@@ -745,6 +748,33 @@
         </div>
         <div class="captcha-platz" id="captcha-pwa"></div>
         <button type="submit" class="knopf-gross" id="btn-pwa-speichern"></button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- Zweiter Faktor fuer Admin und Vertretung (Pentest 2026-12, Regel 16c). Nur Deutsch wie der Admin-Bereich. -->
+<section id="screen-mfa" class="verborgen">
+  <header class="balken">
+    <div class="marke" data-marke></div>
+    <button class="knopf-klein" id="btn-mfa-abmelden" type="button">Abmelden</button>
+  </header>
+  <div class="login-huelle">
+    <div class="login-karte">
+      <h1 id="mfa-titel"></h1>
+      <p id="mfa-hinweis"></p>
+      <div id="mfa-einrichten" class="verborgen">
+        <img id="mfa-qr" alt="QR-Code für Google Authenticator">
+        <p>Kein Scan möglich? In Google Authenticator „Einrichtungsschlüssel eingeben“ wählen und diesen Schlüssel eintippen:</p>
+        <div class="mfa-geheim" id="mfa-geheim"></div>
+      </div>
+      <div id="mfa-fehler" class="meldung schlecht verborgen"></div>
+      <form id="form-mfa" autocomplete="off">
+        <div class="feldblock">
+          <label class="feld" for="mfa-code">6-stelliger Code aus Google Authenticator</label>
+          <input id="mfa-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required>
+        </div>
+        <button type="submit" class="knopf-gross" id="btn-mfa-pruefen">Bestätigen</button>
       </form>
     </div>
   </div>
@@ -2384,25 +2414,15 @@ async function anmeldenAdmin() {
     return;
   }
 
-  const { data: istAdmin } = await sb.rpc("is_admin");
-  if (!istAdmin) {
-    // Neue Vertretung (Migration 0018) mit Startpasswort: is_admin() ist erst nach dem
-    // Pflicht-Passwortwechsel true. Nicht abmelden, sondern zur Passwort-Maske
-    // (weiterNachAnmeldung erkennt den Fall ueber muss_passwort_aendern()).
-    let pwWechselVertretung = false;
-    try {
-      const { data: mussPw } = await sb.rpc("muss_passwort_aendern");
-      if (mussPw === true) {
-        const { data: pnDb } = await sb.rpc("current_personalnummer");
-        pwWechselVertretung = !pnDb;
-      }
-    } catch (_) { pwWechselVertretung = false; }
-    if (!pwWechselVertretung) {
-      await sb.auth.signOut();
-      knopf.disabled = false;
-      loginFehler(TEXTE.fehler_kein_admin);
-      return;
-    }
+  // Admin oder Vertretung erkennen an der eigenen, aktiven admins-Zeile. is_admin() ist vor dem
+  // zweiten Faktor (und bei der Vertretung vor dem Pflicht-Passwortwechsel) noch false;
+  // weiterNachAnmeldung zeigt dann Code-, Einrichten- bzw. Passwort-Maske.
+  const zeile = await eigeneAdminZeile();
+  if (!zeile || zeile.aktiv !== true) {
+    await sb.auth.signOut();
+    knopf.disabled = false;
+    loginFehler(TEXTE.fehler_kein_admin);
+    return;
   }
 
   $("apw-eingabe").value = "";
@@ -2476,10 +2496,115 @@ function aktivitaetUeberwachen(istAdmin) {
   return true;
 }
 
+/* ---------- Zweiter Faktor (TOTP) fuer Admin und Vertretung ----------
+   Pentest 2026-12, Regel 16c. Supabase stellt nach dem Code eine Sitzung mit
+   aal2 aus; die Datenbank (is_admin, Migration 0027) und die Edge Functions
+   verlangen sie, sobald ein bestaetigter Faktor existiert. Das Geheimnis wird
+   nur einmal beim Einrichten angezeigt und danach aus der Seite entfernt. */
+let mfaFaktorId = null;
+
+async function eigeneAdminZeile() {
+  try {
+    const s = await sb.auth.getSession();
+    const u = s && s.data && s.data.session && s.data.session.user;
+    if (!u || !u.id) return null;
+    const r = await sb.from("admins").select("rolle, aktiv, muss_pw_aendern").eq("user_id", u.id).maybeSingle();
+    return r.error ? null : r.data;
+  } catch (_) { return null; }
+}
+
+// "weiter" = normal fortfahren, "maske" = Code- oder Einrichten-Maske wird gezeigt
+async function adminMfaPruefen() {
+  const zeile = await eigeneAdminZeile();
+  if (!zeile || zeile.aktiv !== true) return "weiter";
+  // Vertretung mit Startpasswort: zuerst das eigene Passwort, danach der Faktor
+  if (zeile.rolle === "disponent" && zeile.muss_pw_aendern === true) return "weiter";
+  const st = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (st.error) throw st.error;
+  if (st.data && st.data.currentLevel === "aal2") return "weiter";
+  const fl = await sb.auth.mfa.listFactors();
+  if (fl.error) throw fl.error;
+  const alle = (fl.data && fl.data.all) || [];
+  const bestaetigt = alle.filter((f) => f.factor_type === "totp" && f.status === "verified");
+  if (bestaetigt.length) { mfaMaskeZeigen("code", bestaetigt[0].id); return "maske"; }
+  // Reste eines abgebrochenen Einrichtens entfernen (nur unbestaetigte Faktoren)
+  for (const f of alle) {
+    if (f.status !== "verified") { try { await sb.auth.mfa.unenroll({ factorId: f.id }); } catch (_) { /* egal */ } }
+  }
+  const r = await sb.auth.mfa.enroll({ factorType: "totp", issuer: "ZiG Verfügbarkeit", friendlyName: "ZiG " + new Date().toISOString().slice(0, 16) });
+  if (r.error || !r.data || !r.data.totp) throw (r.error || new Error("Einrichten nicht möglich"));
+  mfaMaskeZeigen("einrichten", r.data.id, r.data.totp.qr_code, r.data.totp.secret);
+  return "maske";
+}
+
+function mfaFehler(text) {
+  const box = $("mfa-fehler");
+  if (!text) { verbirg(box); return; }
+  box.textContent = text;
+  zeige(box);
+}
+
+function mfaMaskeZeigen(art, faktorId, qr, geheim) {
+  mfaFaktorId = faktorId || null;
+  sprachSetzen("de", false);
+  ["sprachwahl", "screen-login", "screen-ma", "screen-admin", "screen-pw-aendern"].forEach((id) => verbirg($(id)));
+  zeige($("screen-mfa"));
+  mfaFehler(null);
+  const einrichten = art === "einrichten";
+  $("mfa-titel").textContent = einrichten ? "Zweiten Faktor einrichten" : (art === "fehler" ? "Anmeldung nicht möglich" : "Bestätigungscode");
+  $("mfa-hinweis").textContent = einrichten
+    ? "Der Admin-Bereich ist zusätzlich mit einem Code vom Handy geschützt. Öffne Google Authenticator, tippe auf „+“ und scanne diesen QR-Code. Gib danach den 6-stelligen Code ein."
+    : (art === "fehler"
+      ? "Der zweite Faktor konnte nicht geprüft werden. Bitte abmelden und neu anmelden."
+      : "Öffne Google Authenticator und gib den aktuellen 6-stelligen Code für „ZiG Verfügbarkeit“ ein.");
+  (einrichten ? zeige : verbirg)($("mfa-einrichten"));
+  (art === "fehler" ? verbirg : zeige)($("form-mfa"));
+  const bild = $("mfa-qr");
+  if (einrichten && qr) {
+    bild.src = /^data:/.test(qr) ? qr : "data:image/svg+xml;charset=utf-8," + encodeURIComponent(qr);
+  } else bild.removeAttribute("src");
+  $("mfa-geheim").textContent = einrichten && geheim ? String(geheim).replace(/(.{4})/g, "$1 ").trim() : "";
+  $("mfa-code").value = "";
+  $("btn-mfa-pruefen").disabled = false;
+  if (art !== "fehler") $("mfa-code").focus();
+}
+
+async function mfaCodePruefen(ev) {
+  ev.preventDefault();
+  const code = $("mfa-code").value.replace(/\s+/g, "");
+  if (!/^\d{6}$/.test(code)) { mfaFehler("Bitte den 6-stelligen Code aus Google Authenticator eingeben."); return; }
+  if (!mfaFaktorId) { mfaFehler("Bitte abmelden und neu anmelden."); return; }
+  const knopf = $("btn-mfa-pruefen");
+  knopf.disabled = true;
+  mfaFehler(null);
+  const r = await sb.auth.mfa.challengeAndVerify({ factorId: mfaFaktorId, code: code });
+  if (r.error) {
+    knopf.disabled = false;
+    mfaFehler("Code falsch oder abgelaufen. Bitte den aktuellen Code eingeben (Uhrzeit am Handy prüfen).");
+    return;
+  }
+  // Geheimnis sofort aus der Seite entfernen
+  $("mfa-qr").removeAttribute("src");
+  $("mfa-geheim").textContent = "";
+  $("mfa-code").value = "";
+  mfaFaktorId = null;
+  verbirg($("screen-mfa"));
+  aktivitaetMerken();
+  await weiterNachAnmeldung();
+}
+
+$("form-mfa").addEventListener("submit", mfaCodePruefen);
+$("btn-mfa-abmelden").addEventListener("click", () => abmelden(true));
+
 /* =====================================================================
    7. NACH DER ANMELDUNG: ROLLE BESTIMMEN
 ===================================================================== */
 async function weiterNachAnmeldung() {
+  // Admin/Vertretung: erst der zweite Faktor (Code oder Einrichtung), dann der Admin-Bereich
+  let mfa = "weiter";
+  try { mfa = await adminMfaPruefen(); }
+  catch (e) { console.warn("Zweiter Faktor:", e && e.message); mfaMaskeZeigen("fehler"); return; }
+  if (mfa === "maske") return;
   const { data: istAdmin } = await sb.rpc("is_admin");
   // Zu lange untaetig (auch bei zwischendurch geschlossener Seite): abmelden statt weitermachen.
   if (!aktivitaetUeberwachen(!!istAdmin)) return;

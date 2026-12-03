@@ -56,7 +56,7 @@ function neuerServer() {
   }
   const client = {
     from: tabelle,
-    rpc(n, a) { s.rpcAufrufe.push([n, a]); return Promise.resolve({ data: null, error: null }); },
+    rpc(n, a) { s.rpcAufrufe.push([n, a]); if (n === "mfa_erfuellt_fuer") return Promise.resolve({ data: s.mfaOk !== false, error: null }); if (n === "mfa_hat_faktor") return Promise.resolve({ data: !!s.hatFaktor, error: null }); return Promise.resolve({ data: null, error: null }); },
     auth: {
       getUser(token) {
         if (token === "admin-token") return Promise.resolve({ data: { user: { id: "admin-1" } }, error: null });
@@ -134,6 +134,11 @@ function pruefe(name, bedingung, info) {
     pruefe("Disponent mit offenem Passwortwechsel: 403", r.status === 403 && !s.employees.length, r);
     r = await rufe(h, { aktion: "anlegen", personalnummer: "9001", passwort: PW }, "dispo-token");
     pruefe("aktiver Disponent darf anlegen", r.status === 200 && r.daten.ok === true, r);
+    s.mfaOk = false;
+    r = await rufe(h, { aktion: "anlegen", personalnummer: "9002", passwort: PW }, "dispo-token");
+    pruefe("Zweiter Faktor fehlt (0027): 403, nichts angelegt", r.status === 403 && /zweiter Faktor/.test(r.daten.fehler) &&
+      !s.employees.some((e) => e.personalnummer === "9002"), r);
+    s.mfaOk = true;
     r = await rufe(h, { aktion: "irgendwas" }, "admin-token");
     pruefe("unbekannte Aktion: 400", r.status === 400, r);
   }

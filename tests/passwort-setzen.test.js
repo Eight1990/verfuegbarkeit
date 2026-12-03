@@ -19,8 +19,8 @@ const START_MA = "Start-9001x";
 const START_V = "Start-Vertretung-1!";
 
 // JWT-aehnliches Token mit session_id (nur fuer sitzungAusToken; geprueft wird ueber getUser)
-function tok(userId) {
-  const teil = Buffer.from(JSON.stringify({ sub: userId, session_id: "11111111-2222-3333-4444-" + userId.replace(/[^0-9a-f]/g, "a").padEnd(12, "a").slice(0, 12) })).toString("base64url");
+function tok(userId, aal, meta) {
+  const teil = Buffer.from(JSON.stringify({ sub: userId, session_id: "11111111-2222-3333-4444-" + userId.replace(/[^0-9a-f]/g, "a").padEnd(12, "a").slice(0, 12), aal: aal || "aal1", user_metadata: meta || {} })).toString("base64url");
   return "kopf." + teil + ".sig";
 }
 
@@ -78,10 +78,10 @@ function neuerServer() {
     return b;
   }
   const tokens = {};
-  const tokenFuer = (id) => { const t = tok(id); tokens[t] = id; return t; };
+  const tokenFuer = (id, aal, meta) => { const t = tok(id, aal, meta); tokens[t] = id; return t; };
   const client = {
     from: tabelle,
-    rpc(n, a) { s.rpcAufrufe.push([n, a]); return Promise.resolve({ data: null, error: null }); },
+    rpc(n, a) { s.rpcAufrufe.push([n, a]); if (n === "mfa_erfuellt_fuer") return Promise.resolve({ data: s.mfaOk !== false, error: null }); if (n === "mfa_hat_faktor") return Promise.resolve({ data: !!s.hatFaktor, error: null }); return Promise.resolve({ data: null, error: null }); },
     auth: {
       getUser(token) {
         const id = tokens[token];
@@ -210,6 +210,21 @@ function pruefe(name, bedingung, info) {
     pruefe("Vertretung: employees unberuehrt", s.employees[0].muss_pw_aendern === true && s.employees.length === 2);
     r = await rufe(h, { passwort: "Spaeter-Neu-2" }, t);
     pruefe("Vertretung: spaeterer Wechsel ok (Flag bleibt false)", r.status === 200 && s.admins[1].muss_pw_aendern === false, r);
+  }
+  // Zweiter Faktor (0027): Vertretung mit eingerichtetem Faktor wechselt das Passwort nur mit Code
+  {
+    const srv = neuerServer(); const { s } = srv; const h = handlerAus(QUELLE, srv);
+    s.admins[1].muss_pw_aendern = false; s.hatFaktor = true;
+    let r = await rufe(h, { passwort: "Mit-Faktor-Neu-1" }, srv.tokenFuer("u-v", "aal1", { aal: "aal2", x: { aal: "aal2" } }));
+    pruefe("Faelschung: aal2 nur in user_metadata, oben aal1 -> 403", r.status === 403 && s.users[3].password === START_V, r);
+    r = await rufe(h, { passwort: "Mit-Faktor-Neu-1" }, srv.tokenFuer("u-v"));
+    pruefe("Vertretung mit Faktor ohne Code: 403, Passwort unveraendert", r.status === 403 && /zweiter Faktor/.test(r.daten.fehler) &&
+      s.users[3].password === START_V, r);
+    r = await rufe(h, { passwort: "Mit-Faktor-Neu-1" }, srv.tokenFuer("u-v", "aal2"));
+    pruefe("Vertretung mit Faktor und Code (aal2): ok", r.status === 200 && s.users[3].password === "Mit-Faktor-Neu-1", r);
+    s.hatFaktor = false;
+    r = await rufe(h, { passwort: "Ohne-Faktor-Neu-2" }, srv.tokenFuer("u-v"));
+    pruefe("Vertretung ohne Faktor (erster Wechsel): ok ohne Code", r.status === 200, r);
   }
   // Kreuztest mit vertretung-verwalten: Anlegen und Reaktivieren
   {

@@ -833,6 +833,17 @@ drop function if exists public.rls_selbsttest();
 
 ## Wenn etwas nicht klappt
 
+**Admin oder Vertretung: Handy mit Google Authenticator verloren (zweiter Faktor)**
+Seit 2026-12 fragt der Admin-Bereich nach dem Passwort zusätzlich einen 6-stelligen Code aus
+Google Authenticator. Ohne das Handy kommt man nicht in den Admin-Bereich.
+- **Max (Haupt-Admin):** im Supabase-Dashboard im **SQL Editor** ausführen:
+  `select public.mfa_faktoren_loeschen((select id from auth.users where email = '<eigene Admin-E-Mail>'));`
+  Bei der nächsten Anmeldung richtet die App einen neuen Faktor ein.
+- **Vertretung:** Max sperrt die Vertretung unter **Einstellungen > Vertretung** und gibt sie wieder
+  frei (Reaktivieren). Das setzt ein neues Startpasswort und löscht den alten Faktor; die Vertretung
+  richtet nach dem Passwortwechsel einen neuen ein.
+- „Code falsch“, obwohl er stimmt: Uhrzeit am Handy prüfen (automatisch stellen lassen).
+
 **„Personalnummer oder Passwort falsch" — obwohl beides stimmt**
 Führende Null vergessen? `00345` ist nicht `345`. Sonst unter **Mitarbeiter >
 Passwort zurücksetzen** ein neues Passwort setzen.

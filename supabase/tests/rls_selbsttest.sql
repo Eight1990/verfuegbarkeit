@@ -33,6 +33,9 @@
 --      den Admin, 0024), Mitarbeitende keine Wochen anlegen und im
 --      Planungsstand keine Admin-Felder sehen (0025/0026) und keine
 --      Trigger-Funktion von aussen ausfuehrbar ist (0025).
+--  15. Admin-Sitzungen ohne zweiten Faktor (aal1) keine Admin-Rechte haben,
+--      sobald ein Faktor eingerichtet ist (0027). Alle anderen Tests laufen
+--      mit 'aal' = 'aal2' in den Claims.
 --
 -- VORHER: es muessen mindestens ZWEI aktive Personalnummern angelegt sein.
 --         Am einfachsten: im Admin-Bereich die Datei
@@ -146,7 +149,7 @@ begin
   -- Ab hier arbeiten wir als Mitarbeiter A
   -- ------------------------------------------------------------------
   perform set_config('request.jwt.claims',
-    json_build_object('sub', v_a_user, 'role', 'authenticated')::text, true);
+    json_build_object('sub', v_a_user, 'role', 'authenticated', 'aal', 'aal2')::text, true);
   execute 'set local role authenticated';
 
   -- 1) Nur die eigene Zeile in employees sichtbar
@@ -598,14 +601,14 @@ begin
 
   -- Jetzt als Mitarbeiter B: dasselbe Angebot ist schon vergeben
   perform set_config('request.jwt.claims',
-    json_build_object('sub', v_b_user, 'role', 'authenticated')::text, true);
+    json_build_object('sub', v_b_user, 'role', 'authenticated', 'aal', 'aal2')::text, true);
   v_json := public.boerse_uebernehmen(v_ang1);
   v_nr := v_nr + 1;
   return query select v_nr,
     'Zweiter uebernimmt vergebenes Angebot (0016)'::text,
     'vergeben'::text, coalesce(v_json->>'grund', v_json::text), (v_json->>'grund' = 'vergeben');
   perform set_config('request.jwt.claims',
-    json_build_object('sub', v_a_user, 'role', 'authenticated')::text, true);
+    json_build_object('sub', v_a_user, 'role', 'authenticated', 'aal', 'aal2')::text, true);
 
   begin
     perform public.boerse_freigeben('2099-01-05', '2099-01-06', 'FRUEH', '04:00', '07:00', null, array[v_a_pn]);
@@ -753,7 +756,7 @@ begin
   insert into public.push_abo (user_id, personalnummer, endpoint, p256dh, auth, sprache)
   values (v_b_user, v_b_pn, 'https://fcm.googleapis.com/fcm/send/selbsttest-b', repeat('B', 87), repeat('b', 22), 'en');
   perform set_config('request.jwt.claims',
-    json_build_object('sub', v_a_user, 'role', 'authenticated')::text, true);
+    json_build_object('sub', v_a_user, 'role', 'authenticated', 'aal', 'aal2')::text, true);
   execute 'set local role authenticated';
 
   v_json := public.push_abo_speichern('https://fcm.googleapis.com/fcm/send/selbsttest-a', repeat('A', 87), repeat('a', 22), 'de');
@@ -1019,7 +1022,7 @@ begin
 
   -- Ab hier als Vertretung B
   perform set_config('request.jwt.claims',
-    json_build_object('sub', v_b_user, 'role', 'authenticated')::text, true);
+    json_build_object('sub', v_b_user, 'role', 'authenticated', 'aal', 'aal2')::text, true);
   execute 'set local role authenticated';
 
   v_nr := v_nr + 1;
@@ -1186,7 +1189,7 @@ begin
 
   -- Als Mitarbeiter A (kein Admin): Briefkasten weder lesbar noch anlegbar
   perform set_config('request.jwt.claims',
-    json_build_object('sub', v_a_user, 'role', 'authenticated')::text, true);
+    json_build_object('sub', v_a_user, 'role', 'authenticated', 'aal', 'aal2')::text, true);
 
   select count(*) into v_zahl from public.tresor_zugang;
   v_nr := v_nr + 1;
@@ -1224,7 +1227,7 @@ begin
       'ja'::text, 'kein aktiver Haupt-Admin'::text, false;
   else
     perform set_config('request.jwt.claims',
-      json_build_object('sub', v_haupt, 'role', 'authenticated')::text, true);
+      json_build_object('sub', v_haupt, 'role', 'authenticated', 'aal', 'aal2')::text, true);
 
     v_nr := v_nr + 1;
     return query select v_nr,
@@ -1379,7 +1382,7 @@ begin
   update public.employees set user_id = null where personalnummer = v_b_pn;
   update public.admins set muss_pw_aendern = true where user_id = v_b_user;
   perform set_config('request.jwt.claims',
-    json_build_object('sub', v_b_user, 'role', 'authenticated')::text, true);
+    json_build_object('sub', v_b_user, 'role', 'authenticated', 'aal', 'aal2')::text, true);
   execute 'set local role authenticated';
 
   v_bool := public.is_admin();
@@ -1457,7 +1460,7 @@ begin
   -- Haupt-Admin: muss_passwort_aendern() false; Flag/start_fp fuer rolle 'admin' verboten (23514)
   if v_haupt is not null then
     perform set_config('request.jwt.claims',
-      json_build_object('sub', v_haupt, 'role', 'authenticated')::text, true);
+      json_build_object('sub', v_haupt, 'role', 'authenticated', 'aal', 'aal2')::text, true);
     execute 'set local role authenticated';
     v_bool := public.muss_passwort_aendern();
     v_nr := v_nr + 1;
@@ -1502,7 +1505,7 @@ begin
   execute 'reset role';
   update public.admins set aktiv = false, gesperrt_am = now() where user_id = v_b_user;
   perform set_config('request.jwt.claims',
-    json_build_object('sub', v_b_user, 'role', 'authenticated')::text, true);
+    json_build_object('sub', v_b_user, 'role', 'authenticated', 'aal', 'aal2')::text, true);
   execute 'set local role authenticated';
 
   v_nr := v_nr + 1;
@@ -1521,7 +1524,7 @@ begin
   delete from public.tresor_zugang where user_id in (v_a_user, v_b_user);
   delete from public.admins where user_id = v_b_user;
   perform set_config('request.jwt.claims',
-    json_build_object('sub', v_a_user, 'role', 'authenticated')::text, true);
+    json_build_object('sub', v_a_user, 'role', 'authenticated', 'aal', 'aal2')::text, true);
 
   -- ------------------------------------------------------------------
   -- 14) Deaktivierte Personalnummer kann nichts mehr speichern
@@ -1753,7 +1756,7 @@ begin
   update public.employees set einsatz_ab = v_datum + 1
    where personalnummer = v_b_pn;
   perform set_config('request.jwt.claims',
-    json_build_object('sub', v_a_user, 'role', 'authenticated')::text, true);
+    json_build_object('sub', v_a_user, 'role', 'authenticated', 'aal', 'aal2')::text, true);
   execute 'set local role authenticated';
 
   v_text := coalesce(public.tag_gesperrt(v_a_pn, v_datum), '(keine)');
@@ -1858,7 +1861,7 @@ begin
   -- Admin plant A am Urlaubstag ein bzw. gibt ihm eine Boersen-Schicht (0024)
   if v_haupt is not null then
     perform set_config('request.jwt.claims',
-      json_build_object('sub', v_haupt, 'role', 'authenticated')::text, true);
+      json_build_object('sub', v_haupt, 'role', 'authenticated', 'aal', 'aal2')::text, true);
     execute 'set local role authenticated';
     begin
       perform public.planung_ersetzen(v_kw, jsonb_build_array(jsonb_build_object(
@@ -1889,6 +1892,23 @@ begin
         '0 Berechtigte'::text, ('Fehler: ' || left(sqlerrm, 60))::text, false;
     end;
     execute 'reset role';
+  end if;
+
+  -- 15. Zweiter Faktor (0027): Haupt-Admin ohne Code (Sitzung aal1).
+  --     Mit eingerichtetem Faktor kein Admin, ohne Faktor (Stufe A) weiter Admin.
+  if v_haupt is not null then
+    select exists (select 1 from auth.mfa_factors f
+                    where f.user_id = v_haupt and f.status = 'verified') into v_bool;
+    perform set_config('request.jwt.claims',
+      json_build_object('sub', v_haupt, 'role', 'authenticated', 'aal', 'aal1')::text, true);
+    execute 'set local role authenticated';
+    v_text := public.is_admin()::text;
+    execute 'reset role';
+    v_nr := v_nr + 1;
+    return query select v_nr,
+      'Haupt-Admin ohne Code (aal1) ist Admin (0027)'::text,
+      (case when v_bool then 'false (Faktor eingerichtet)' else 'true (noch kein Faktor)' end)::text,
+      v_text, (v_text = case when v_bool then 'false' else 'true' end);
   end if;
 
   update public.employees

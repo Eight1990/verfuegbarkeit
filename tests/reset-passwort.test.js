@@ -47,7 +47,7 @@ function neuerServer() {
   const tokens = { "admin-token": "admin-1", "ma-token": "u-ma", "dispo-token": "u-dispo", "dispo-alt-token": "u-dispo-alt", "dispo-pw-token": "u-dispo-pw" };
   const client = {
     from: tabelle,
-    rpc(n, a) { s.rpcAufrufe.push([n, a]); return Promise.resolve({ data: null, error: null }); },
+    rpc(n, a) { s.rpcAufrufe.push([n, a]); if (n === "mfa_erfuellt_fuer") return Promise.resolve({ data: s.mfaOk !== false, error: null }); if (n === "mfa_hat_faktor") return Promise.resolve({ data: !!s.hatFaktor, error: null }); return Promise.resolve({ data: null, error: null }); },
     auth: {
       getUser(token) {
         const id = tokens[token];
@@ -114,6 +114,11 @@ function pruefe(name, bedingung, info) {
     r = await rufe(h, k, "dispo-token");
     pruefe("aktive Vertretung: ok, Passwort gesetzt, muss_pw_aendern", r.status === 200 && r.daten.ok === true &&
       s.users[0].password === PW && s.employees[0].muss_pw_aendern === true, r);
+    s.mfaOk = false;
+    r = await rufe(h, { personalnummer: "9001", passwort: "Anders-1-Pass" }, "dispo-token");
+    pruefe("Zweiter Faktor fehlt (0027): 403, Passwort unveraendert", r.status === 403 && /zweiter Faktor/.test(r.daten.fehler) &&
+      s.users[0].password === PW, r);
+    s.mfaOk = true;
     s.admins[0].aktiv = false;
     r = await rufe(h, k, "admin-token");
     pruefe("Admin-Zeile mit aktiv=false: 403", r.status === 403, r);

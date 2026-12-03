@@ -76,6 +76,7 @@ function neuerServer() {
     from: tabelle,
     rpc(n, a) {
       s.rpcAufrufe.push([n, a]);
+      if (n === "mfa_erfuellt_fuer") return Promise.resolve({ data: s.mfaOk !== false, error: null }); if (n === "mfa_hat_faktor") return Promise.resolve({ data: !!s.hatFaktor, error: null }); 
       if (s.stoerung.rpc) return Promise.resolve({ data: null, error: { message: "Stoerung rpc" } });
       return Promise.resolve({ data: null, error: null });
     },
@@ -171,6 +172,10 @@ const fpErwartet = (userId, pw) => require("crypto").createHash("sha256")
     pruefe("Haupt-Admin: status 200, keine Vertretung", r.status === 200 && r.daten.vertretung === null &&
       Array.isArray(r.daten.frueher) && r.daten.frueher.length === 0, r);
     pruefe("status: Antwort mit ok: true (App prueft res.ok)", r.daten.ok === true && !("fehler" in r.daten), r);
+    s.mfaOk = false;
+    r = await rufe(h, { aktion: "status" }, "admin-token");
+    pruefe("Zweiter Faktor fehlt (0027): 403", r.status === 403 && /zweiter Faktor/.test(r.daten.fehler), r);
+    s.mfaOk = true;
     // Disponent (aktiv) darf hier nicht
     s.users.push({ id: "u-d", email: "dispo@example.test", ban: "none" });
     s.admins.push({ user_id: "u-d", aktiv: true, rolle: "disponent", email: "dispo@example.test", erstellt_am: "2026-11-01T00:00:00Z", gesperrt_am: null });
@@ -372,6 +377,7 @@ const fpErwartet = (userId, pw) => require("crypto").createHash("sha256")
       r.daten.reaktiviert === true && r.daten.user_id === va.id && r.daten.email === "alt@example.test" &&
       typeof r.daten.startpasswort === "string" && r.daten.startpasswort.length >= 16 &&
       r.daten.startpasswort !== altesPw && va.password === r.daten.startpasswort && r.daten.alte_gesperrt === true, r.daten);
+    pruefe("Reaktivieren: alter zweiter Faktor geloescht (0027)", s.rpcAufrufe.slice(rpcVorher).some(([n, x]) => n === "mfa_faktoren_loeschen" && x.p_uid === va.id));
     pruefe("Reaktivieren: aktiv, gesperrt_am leer, Flag + start_fp, Bann weg", za.aktiv === true && za.gesperrt_am === null &&
       za.muss_pw_aendern === true && za.start_fp === fpErwartet(va.id, r.daten.startpasswort) && va.ban === "none", za);
     pruefe("Reaktivieren: Briefkasten geloescht, Sitzungen beendet, kein neues Konto", !s.tresor_zugang.some((z) => z.user_id === va.id) &&
@@ -484,16 +490,21 @@ const fpErwartet = (userId, pw) => require("crypto").createHash("sha256")
     try { await statusKontext({ fehler: "kaputt" }).vertretungStatusLaden(); } catch (e) { wurf = e; }
     pruefe("App: status mit fehler -> Fehler", !!wurf && /kaputt/.test(wurf.message), wurf && wurf.message);
 
-    // Review K1: anmeldenAdmin darf die Vertretung mit offenem Pflicht-Passwortwechsel nicht abmelden
-    const anmelden = async (rpcWerte) => {
+    // Review K1 / Zweiter Faktor (0027): anmeldenAdmin erkennt Admin und Vertretung an der eigenen
+    // admins-Zeile (is_admin() ist vor dem Code und vor dem Pflicht-Passwortwechsel false).
+    const anmelden = async (zeile) => {
       const spur = { abgemeldet: 0, weiter: 0, fehler: [], rpc: [] };
       const felder = { "mail-eingabe": { value: "vertretung@example.test" }, "apw-eingabe": { value: "Start-Passwort-1!" },
                        "btn-anmelden-admin": { disabled: false } };
+      const abfrage = { maybeSingle: async () => ({ data: zeile, error: null }) };
+      abfrage.select = () => abfrage; abfrage.eq = () => abfrage;
       const k = {
         $: (id) => felder[id],
         sb: {
-          auth: { signInWithPassword: async () => ({ error: null }), signOut: async () => { spur.abgemeldet++; return { error: null }; } },
-          rpc: async (n) => { spur.rpc.push(n); return { data: rpcWerte[n], error: null }; }
+          auth: { signInWithPassword: async () => ({ error: null }), signOut: async () => { spur.abgemeldet++; return { error: null }; },
+                  getSession: async () => ({ data: { session: { user: { id: "u-1" } } } }) },
+          from: (tab) => { spur.rpc.push("from:" + tab); return abfrage; },
+          rpc: async (n) => { spur.rpc.push(n); return { data: null, error: null }; }
         },
         loginFehler: (m) => { if (m) spur.fehler.push(m); },
         TEXTE: { fehler_login_admin: "login", fehler_kein_admin: "kein_admin" },
@@ -501,24 +512,24 @@ const fpErwartet = (userId, pw) => require("crypto").createHash("sha256")
         weiterNachAnmeldung: async () => { spur.weiter++; }
       };
       k.CONFIG = { TURNSTILE_SITEKEY: "" };   // Captcha aus: anmeldenMitCaptcha ruft direkt signInWithPassword
-      vm.runInNewContext(fnText("captchaToken") + "\n" + fnText("anmeldenMitCaptcha") + "\n" + fnText("anmeldenAdmin"), k);
+      vm.runInNewContext(fnText("captchaToken") + "\n" + fnText("anmeldenMitCaptcha") + "\n" + fnText("eigeneAdminZeile") + "\n" + fnText("anmeldenAdmin"), k);
       await k.anmeldenAdmin();
       spur.pwLeer = felder["apw-eingabe"].value === "";
       spur.knopfFrei = felder["btn-anmelden-admin"].disabled === false;
       return spur;
     };
-    let sp = await anmelden({ is_admin: false, muss_passwort_aendern: true, current_personalnummer: null });
+    let sp = await anmelden({ rolle: "disponent", aktiv: true, muss_pw_aendern: true });
     pruefe("App-Login: Vertretung mit Startpasswort -> nicht abgemeldet, weiter zur Passwort-Maske",
       sp.abgemeldet === 0 && sp.weiter === 1 && sp.fehler.length === 0 && sp.pwLeer && sp.knopfFrei, sp);
-    sp = await anmelden({ is_admin: false, muss_passwort_aendern: true, current_personalnummer: "4711" });
-    pruefe("App-Login: Mitarbeiter mit offenem Wechsel ueber Admin-Maske -> abgemeldet, kein_admin",
+    sp = await anmelden(null);
+    pruefe("App-Login: Mitarbeiter ueber Admin-Maske (keine admins-Zeile) -> abgemeldet, kein_admin",
       sp.abgemeldet === 1 && sp.weiter === 0 && sp.fehler[0] === "kein_admin", sp);
-    sp = await anmelden({ is_admin: false, muss_passwort_aendern: false, current_personalnummer: null });
-    pruefe("App-Login: kein Admin, kein Wechsel -> abgemeldet, kein_admin",
+    sp = await anmelden({ rolle: "disponent", aktiv: false, muss_pw_aendern: false });
+    pruefe("App-Login: gesperrte Vertretung -> abgemeldet, kein_admin",
       sp.abgemeldet === 1 && sp.weiter === 0 && sp.fehler[0] === "kein_admin", sp);
-    sp = await anmelden({ is_admin: true });
-    pruefe("App-Login: Admin -> weiter, nicht abgemeldet, keine Extra-RPC",
-      sp.abgemeldet === 0 && sp.weiter === 1 && !sp.rpc.includes("muss_passwort_aendern"), sp);
+    sp = await anmelden({ rolle: "admin", aktiv: true, muss_pw_aendern: false });
+    pruefe("App-Login: Admin -> weiter (Code-Maske folgt dort), nicht abgemeldet, keine RPC",
+      sp.abgemeldet === 0 && sp.weiter === 1 && !sp.rpc.some((n) => !/^from:/.test(n)), sp);
   }
   console.log(fehler ? fehler + " Test(s) fehlgeschlagen" : ok + " Tests bestanden");
   process.exit(fehler ? 1 : 0);

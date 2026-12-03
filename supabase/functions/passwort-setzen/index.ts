@@ -85,6 +85,37 @@ function sitzungAusToken(token: string): string | null {
   }
 }
 
+// --- Zweiter Faktor (Migration 0027, Regel 16c) --------------------------
+// Stufe aal1/aal2 aus dem Token. Das Token ist vorher mit auth.getUser geprueft.
+// Ohne atob, damit der Code auch im Test (vm) laeuft.
+function aalAusToken(token: string): string {
+  try {
+    const b64 = (token.split(".")[1] || "").replace(/-/g, "+").replace(/_/g, "/");
+    const z = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let bits = 0, wert = 0, text = "";
+    for (const c of b64) {
+      const i = z.indexOf(c);
+      if (i < 0) continue;
+      wert = ((wert << 6) | i) & 0xffffff;
+      bits += 6;
+      if (bits >= 8) { bits -= 8; text += String.fromCharCode((wert >> bits) & 255); }
+    }
+    // Nur der oberste Wert zaehlt: user_metadata kann jeder Nutzer selbst beschreiben
+    const daten = JSON.parse(text);
+    const aal = daten && typeof daten === "object" && !Array.isArray(daten) ? daten.aal : "";
+    return aal === "aal1" || aal === "aal2" ? aal : "";
+  } catch {
+    return "";
+  }
+}
+// Die Regel steht nur in der Datenbank (Stufe A: Code noetig, sobald ein Faktor
+// eingerichtet ist; Stufe B 0028: immer). Fehler = nicht erfuellt.
+async function mfaErfuellt(db: any, userId: string, token: string): Promise<boolean> {
+  const { data, error } = await db.rpc("mfa_erfuellt_fuer", { p_uid: userId, p_aal: aalAusToken(token) });
+  return !error && data === true;
+}
+const MFA_TEXT = "Bitte mit dem Code aus Google Authenticator anmelden (zweiter Faktor).";
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return antwort({ fehler: "Nur POST erlaubt." }, 405);
@@ -121,6 +152,13 @@ Deno.serve(async (req: Request) => {
   }
   if (!vertretung && (!mitarbeiter || !mitarbeiter.aktiv)) {
     return antwort({ fehler: "Kein Mitarbeiter-Zugang." }, 403);
+  }
+  // Vertretung mit eingerichtetem zweitem Faktor: Passwort nur mit Code aendern.
+  // Beim ersten Wechsel (noch kein Faktor) geht es ohne Code.
+  if (vertretung && aalAusToken(token) !== "aal2") {
+    const { data: hatFaktor, error: faktorFehler } = await admin.rpc("mfa_hat_faktor", { p_uid: userDaten.user.id });
+    if (faktorFehler) return antwort({ fehler: intern("Zweiter Faktor", faktorFehler) }, 500);
+    if (hatFaktor === true) return antwort({ fehler: MFA_TEXT }, 403);
   }
 
   // --- Eingabe pruefen ----------------------------------------------

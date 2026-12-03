@@ -608,10 +608,23 @@ window.__LOG=[];
       if(ALS||/@ma[.]zig[.]invalid$/.test(email))return Promise.resolve({data:{},error:null}); // Mitarbeiter-Maske wie bisher
       const k=(__store.__konten||[]).find(x=>x.email===email);
       if(!k||k.__pw!==pw||k.gebannt)return Promise.resolve({data:{user:null,session:null},error:{message:"Invalid login credentials"}});
-      sitzungSetzen(k.id);return Promise.resolve({data:{user:{id:k.id},session:sitzungVon(k.id)},error:null});
+      sitzungSetzen(k.id);try{localStorage.removeItem("__fake_aal");}catch(e){}return Promise.resolve({data:{user:{id:k.id},session:sitzungVon(k.id)},error:null});
     },
     updateUser:(o)=>{const k=(__store.__konten||[]).find(x=>x.id===aktUid());if(k&&o&&o.password){k.__pw=o.password;__save();}return Promise.resolve({data:{user:k?{id:k.id}:null},error:k?null:{message:"Auth session missing!"}});},
-    signOut:()=>{if(!ALS)sitzungSetzen("");return Promise.resolve({error:null});}
+    signOut:()=>{if(!ALS)sitzungSetzen("");try{localStorage.removeItem("__fake_aal");}catch(e){}return Promise.resolve({error:null});},
+    // Zweiter Faktor (Vorschau): Code ist immer 123456. Automatisch angemeldeter Admin (ohne Login) gilt als aal2,
+    // nach einer echten Anmeldung ueber die Maske ist die Sitzung aal1 -> Einrichten- bzw. Code-Maske.
+    mfa:{
+      getAuthenticatorAssuranceLevel:()=>{const uid=ALS?ADMIN_ID:aktUid();let aal="aal1";try{if(localStorage.getItem("__fake_sitzung")===null||localStorage.getItem("__fake_aal")===uid)aal="aal2";}catch(e){}
+        const f=((__store.__mfa||{})[uid]||[]).some(x=>x.status==="verified");return Promise.resolve({data:{currentLevel:aal,nextLevel:f?"aal2":"aal1"},error:null});},
+      listFactors:()=>{const uid=aktUid();const l=((__store.__mfa||{})[uid]||[]).map(x=>({id:x.id,status:x.status,factor_type:"totp"}));return Promise.resolve({data:{all:l,totp:l.filter(x=>x.status==="verified")},error:null});},
+      enroll:()=>{const uid=aktUid();__store.__mfa=__store.__mfa||{};const id="faktor-"+Math.random().toString(36).slice(2,8);(__store.__mfa[uid]=__store.__mfa[uid]||[]).push({id,status:"unverified"});__save();
+        return Promise.resolve({data:{id,type:"totp",totp:{qr_code:"data:image/svg+xml;utf-8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><rect width='10' height='10' fill='%23ddd'/><rect x='2' y='2' width='6' height='6'/></svg>",secret:"VORSCHAUGEHEIMNIS",uri:""}},error:null});},
+      unenroll:(o)=>{const uid=aktUid();const l=(__store.__mfa||{})[uid]||[];const f=l.find(x=>x.id===o.factorId);if(f&&f.status==="verified"&&localStorage.getItem("__fake_aal")!==uid)return Promise.resolve({data:null,error:{message:"AAL2 required"}});
+        __store.__mfa[uid]=l.filter(x=>x.id!==o.factorId);__save();return Promise.resolve({data:{id:o.factorId},error:null});},
+      challengeAndVerify:(o)=>{const uid=aktUid();const f=((__store.__mfa||{})[uid]||[]).find(x=>x.id===o.factorId);if(!f||o.code!=="123456")return Promise.resolve({data:null,error:{message:"Invalid TOTP code entered"}});
+        f.status="verified";__save();try{localStorage.setItem("__fake_aal",uid);}catch(e){}__LOG.push("mfa_ok "+uid);return Promise.resolve({data:{},error:null});}
+    }
   },
   from:builder,
   rpc:(n,a)=>Promise.resolve(rpc(n,a)),

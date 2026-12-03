@@ -86,7 +86,8 @@ function neuerServer(daten) {
       return b;
     },
     rpc(n, a) {
-      s.rpc.push([n, a]);
+      if (n === "mfa_erfuellt_fuer") return Promise.resolve({ data: s.mfaOk !== false, error: null }); if (n === "mfa_hat_faktor") return Promise.resolve({ data: !!s.hatFaktor, error: null });
+      s.rpc.push([n, a]);   // Zweiter-Faktor-Abfragen zaehlen hier nicht mit
       const h = s.rpcAntwort && s.rpcAntwort[n];
       return Promise.resolve(h ? h(a) : { data: null, error: null });
     },
@@ -526,6 +527,10 @@ const CRON = { "x-cron-geheimnis": "x".repeat(40) };
     pruefe("Plan als gesperrte Vertretung: 403", a.status === 403);
     a = await rufe(handler, { aktion: "plan", kw: "2026-11-30" });
     pruefe("Plan ohne Anmeldung: 401", a.status === 401);
+    server.s.mfaOk = false;
+    a = await rufe(handler, { aktion: "plan", kw: "2026-11-30" }, ADMIN);
+    pruefe("Zweiter Faktor fehlt (0027): 403", a.status === 403 && /zweiter Faktor/.test(a.daten.fehler), a);
+    server.s.mfaOk = true;
     for (const falsch of [undefined, "", "2026-12-01", "2026-02-30", "30.11.2026", "2026-11-30T00:00", 20261130]) {
       const vorher = server.s.rpc.length;
       a = await rufe(handler, { aktion: "plan", kw: falsch }, ADMIN);
