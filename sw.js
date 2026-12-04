@@ -10,7 +10,7 @@
      App beim naechsten Oeffnen neu (siehe "controllerchange" in index.html). */
 "use strict";
 
-const VERSION = "zig-app-2026-12-03-2";
+const VERSION = "zig-app-2026-12-04-1";
 const CACHE = "zig-app-dateien-" + VERSION;
 
 // Entscheidet, ob der Worker eine Anfrage anfasst. Reine Funktion (wird in tests/pwa.test.js geprueft).
