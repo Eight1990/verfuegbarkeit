@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-6VoPnJlsq/hg0+OlRcLsiGqS73gQ1kVyYb+Ieh29eT4=' https://challenges.cloudflare.com; style-src 'self' 'sha256-Y+haz7s4Goe3tDFJ6jkItR78n45dR3Cdb3qGuxNi6BE=' 'sha256-3QR+iKmli6h3gemxCbP3hhXWzSGpD2TcR3HhxaxKmHo='; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://egrttdarpmqhczntsqzh.supabase.co wss://egrttdarpmqhczntsqzh.supabase.co; frame-src https://challenges.cloudflare.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-lXqvYUeFXV8ERD2ZDXdhGPIkTNryuZ3yzWEgl0IrkeU=' https://challenges.cloudflare.com; style-src 'self' 'sha256-Y+haz7s4Goe3tDFJ6jkItR78n45dR3Cdb3qGuxNi6BE=' 'sha256-3QR+iKmli6h3gemxCbP3hhXWzSGpD2TcR3HhxaxKmHo='; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://egrttdarpmqhczntsqzh.supabase.co wss://egrttdarpmqhczntsqzh.supabase.co; frame-src https://challenges.cloudflare.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="light">
@@ -5186,7 +5186,8 @@ function fedexMailTexte(kw, bis) {
   };
 }
 function fedexMailLink(adressen, betreff, text) {
-  const an = adressen.map((a) => a.replace(/%/g, "%25")).join(",");
+  // Semikolon statt Komma: Outlook liest mehrere Empfaenger mit Komma als EINE Adresse (Max 2026-12-11)
+  const an = adressen.map((a) => a.replace(/%/g, "%25")).join(";");
   return "mailto:" + an + "?subject=" + encodeURIComponent(betreff) +
     "&body=" + encodeURIComponent(String(text).replace(/\r?\n/g, "\r\n"));
 }
