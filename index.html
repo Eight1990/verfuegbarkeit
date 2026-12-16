@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-lXqvYUeFXV8ERD2ZDXdhGPIkTNryuZ3yzWEgl0IrkeU=' https://challenges.cloudflare.com; style-src 'self' 'sha256-Y+haz7s4Goe3tDFJ6jkItR78n45dR3Cdb3qGuxNi6BE=' 'sha256-3QR+iKmli6h3gemxCbP3hhXWzSGpD2TcR3HhxaxKmHo='; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://egrttdarpmqhczntsqzh.supabase.co wss://egrttdarpmqhczntsqzh.supabase.co; frame-src https://challenges.cloudflare.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-ZbppK2+RqvX2O955X6V6oVFQmP4cTlWhJjdY2jhAmLE=' https://challenges.cloudflare.com; style-src 'self' 'sha256-Y4r04uImKlrI39ckoUcv477EFislD2X5HII2M8RhOy8=' 'sha256-WIMKPrLk3R2CTZmbgPGjG/al43WDJ1K3YXNOCLrm13M='; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://egrttdarpmqhczntsqzh.supabase.co wss://egrttdarpmqhczntsqzh.supabase.co; frame-src https://challenges.cloudflare.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="light">
@@ -429,9 +429,8 @@
   /* ---------- Admin am PC/Laptop (das Handy-Layout darunter bleibt unveraendert) ---------- */
   /* Kopf, Menue und KW-Umschalter des Admins: siehe Block "admin-design" weiter unten */
   @media (min-width:900px){
-    #screen-admin .huelle{max-width:1020px;padding-left:20px;padding-right:20px;}
-    #screen-admin .huelle.breit{max-width:1360px;}
-    #screen-admin .huelle.start{max-width:1200px;padding-left:24px;padding-right:24px;}
+    /* Alle Reiter gleich breit wie die Kopfzeile (1200 px), damit beim Reiterwechsel nichts springt (Entscheidung Max 2026-12-16) */
+    #screen-admin .huelle,#screen-admin .huelle.breit,#screen-admin .huelle.start{max-width:1200px;padding-left:24px;padding-right:24px;}
     .start-raster{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px;}
     .start-raster .start-knopf{margin:0 !important;height:100%;}
     .start-knopf:hover{background:#f6f8e2;}
@@ -588,7 +587,173 @@
   .adm-sys-text span{font-size:12px;color:#6B6B6B;overflow-wrap:anywhere;}
   .adm-sys-text .status-nein{color:var(--rot);}
   .adm-sys > .adm-knopf{align-self:center;}
-  .adm-system .adm-fuss{margin:10px 0 0;padding-top:12px;border-top:1px solid #F0F0EA;font-size:12px;line-height:1.5;color:#6B6B6B;}
+  /* Systemstatus: ganze Zeile klickbar (Entscheidung Max 2026-12-16) */
+  #screen-admin button.adm-sys{width:calc(100% + 16px);margin:0 -8px;padding:12px 8px;align-items:center;background:none;border:0;border-bottom:1px solid #F0F0EA;border-radius:8px;text-align:left;font:inherit;color:inherit;cursor:pointer;transition:background-color .15s ease;}
+  @media (hover:hover) and (pointer:fine){ #screen-admin button.adm-sys:hover{background:#F6F8E6;} }
+  #screen-admin button.adm-sys:focus-visible{outline:2px solid #4D4D4D;outline-offset:-2px;}
+  .adm-sys-pfeil{flex-shrink:0;color:#767676;transition:transform .15s ease,color .15s ease;}
+  @media (hover:hover) and (pointer:fine){ #screen-admin button.adm-sys:hover .adm-sys-pfeil{transform:translateX(2px);color:#4D4D4D;} }
+  /* Schnellaktion "Abgabe nachtraeglich oeffnen": Person waehlen, dann oeffnen oder selbst eintragen */
+  #screen-admin .adm-knopf.adm-wahl{width:100%;justify-content:flex-start;font-weight:400;overflow:hidden;}
+  #screen-admin .adm-knopf.adm-wahl span{overflow:hidden;text-overflow:ellipsis;}
+  .adm-wahl-stand{font-size:12px;color:#6B6B6B;}
+  .adm-karte .adm-zwei > .adm-knopf{flex:1 1 0;}
+  .adm-karte{padding:16px;gap:10px;}
+  /* Wochenplanung: Karten je Schritt */
+  #screen-admin #admin-inhalt .karte.wp-aussen{background:none;border:0;box-shadow:none;padding:0;}
+  #screen-admin .wp-aussen > h2{margin:0 0 14px;}
+  #screen-admin .wp-karte{background:#fff;border:1px solid #E3E3DD;border-radius:14px;padding:20px;margin-bottom:16px;}
+  #screen-admin .wp-karte[hidden]{display:none;}
+  #screen-admin .wp-kopf{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;}
+  #screen-admin .wp-kopf h3{margin:0;font-size:17px;}
+  #screen-admin .wp-rechts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+  #screen-admin .wp-rechts .knopf-mittel,#screen-admin .wp-rechts .knopf-klein{margin:0;}
+  #screen-admin .wp-pills{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;}
+  #screen-admin .wp-pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;border:1px solid #DADAD2;background:#fff;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:400;}
+  #screen-admin .wp-pill.ok{border-color:#C5D32A;background:#FAFBF0;}
+  #screen-admin .wp-pill.warn{border-color:#E0A030;background:#FFF4E0;color:#7A4A00;}
+  #screen-admin .wp-pill.rot{border-color:#F3B4AE;background:#FDECEA;color:#B42318;}
+  #screen-admin .wp-unter{margin:18px 0 10px;font-size:16px;}
+  #screen-admin .wp-reiter{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;}
+  #screen-admin .wp-tab{font:inherit;padding:8px 14px;border-radius:10px;border:1px solid #E3E3DD;background:#fff;cursor:pointer;min-height:40px;display:inline-flex;gap:6px;align-items:center;color:#2B2B2B;}
+  #screen-admin .wp-tab.an{border-color:#4D4D4D;font-weight:700;box-shadow:inset 0 -3px 0 #C5D32A;}
+  #screen-admin .wp-tab:focus-visible{outline:2px solid #4D4D4D;outline-offset:2px;}
+  #screen-admin .wp-inhalt [role="tabpanel"][hidden]{display:none !important;}
+  #screen-admin .wp-inhalt .auto-tag{margin:0;border:0;border-radius:0;overflow:visible;background:none;}
+  #screen-admin .wp-inhalt .auto-tag-kopf{display:none;}
+  #screen-admin .wp-inhalt .auto-abschnitt{font-weight:700;font-size:14px;margin:0 0 6px;padding:0;background:none;color:#2B2B2B;}
+  #screen-admin .wp-inhalt .auto-abschnitt .wp-zahl{font-weight:400;color:#6B6B6B;margin-left:6px;}
+  #screen-admin .wp-inhalt .auto-schichten{gap:20px;}
+  #screen-admin .wp-inhalt .auto-schicht{border:0;padding:0;}
+  #screen-admin .wp-inhalt table.auto-tab th{font-size:12px;text-transform:none;color:#6B6B6B;border-bottom:2px solid #E3E3DD;}
+  #screen-admin .wp-inhalt table.auto-tab td{border-bottom:1px solid #EEEEE8;padding:6px 8px;}
+  #screen-admin .wp-inhalt table.auto-tab td.auto-platz{color:#6B6B6B;font-size:12px;white-space:nowrap;}
+  #screen-admin .wp-inhalt table.auto-tab select{min-width:12em;max-width:100%;}
+  #screen-admin .wp-inhalt .auto-alt{font-size:12px;color:#6B6B6B;margin-top:4px;}
+  #screen-admin .wp-inhalt .auto-alt button{font:inherit;font-size:12px;background:none;border:0;padding:0 0 0 4px;color:#4D4D4D;text-decoration:underline;cursor:pointer;}
+  #screen-admin .wp-inhalt .auto-summe{font-size:12px;color:#6B6B6B;text-align:right;padding:6px 8px 0;}
+  #screen-admin .wp-inhalt .meldung{border:0;border-left:3px solid #E0A030;background:#FFF8EC;border-radius:0 8px 8px 0;padding:10px 12px;font-size:13px;color:#2B2B2B;margin:8px 0;}
+  #screen-admin .wp-inhalt .meldung.schlecht{border-left-color:#B42318;background:#FDF1F0;}
+  #screen-admin .wp-inhalt .meldung.schlecht > b{color:#B42318;}
+  #screen-admin .wp-inhalt .meldung.gut{border-left-color:#C5D32A;background:#FAFBF0;}
+  #screen-admin .wp-inhalt .meldung ul{margin:4px 0 0;padding-left:18px;}
+  #screen-admin .wp-inhalt .hinweisbox{background:none;border:0;padding:0;margin:6px 0;color:#6B6B6B;font-size:12px;}
+  #screen-admin .wp-links{display:flex;flex-direction:column;gap:4px;min-width:0;}
+  #screen-admin .wp-info{margin:0;font-size:12px;color:#6B6B6B;font-weight:400;}
+  #screen-admin .wp-info b{color:#2B2B2B;}
+  #screen-admin details.wp-wf{border:0;padding:0;margin:0;background:none;}
+  #screen-admin details.wp-wf > summary{display:none;}
+  /* Knoepfe im Kartenkopf ("Neu laden", "Neu berechnen") einheitlich */
+  #screen-admin .wp-rechts button,#screen-admin .wp-karte :is(.knopf-mittel,.knopf-klein){font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:8px 16px;border-radius:10px;
+    border:2px solid #4D4D4D;background:#fff;color:#2B2B2B;width:auto !important;margin:0 !important;cursor:pointer;box-shadow:none;}
+  @media (hover:hover) and (pointer:fine){ #screen-admin .wp-rechts button:hover:not(:disabled),#screen-admin .wp-karte :is(.knopf-mittel,.knopf-klein):hover:not(:disabled){background:#F2F2F2;} }
+  #screen-admin .wp-rechts button:focus-visible,#screen-admin .wp-karte :is(.knopf-mittel,.knopf-klein):focus-visible{outline:2px solid #4D4D4D;outline-offset:2px;}
+  #screen-admin .wp-rechts button:disabled,#screen-admin .wp-karte :is(.knopf-mittel,.knopf-klein):disabled{border-color:#CFCFC8;color:#9A9A93;background:#fff;cursor:default;}
+  #screen-admin .wp-karte .knopf-klein.warn{border-color:#B42318;color:#B42318;}
+  #screen-admin .wp-knopfreihe{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px;}
+  #screen-admin .wp-inhalt label.feld{display:flex;gap:8px;align-items:flex-start;margin:8px 0;}
+  @media (max-width:700px){ #screen-admin .wp-kopf{flex-direction:column;align-items:flex-start;} #screen-admin .wp-karte{padding:16px;} }
+  #screen-admin .nf-zeile.nf-markiert{outline:2px solid #C5D32A;outline-offset:2px;border-radius:10px;}
+  /* Mitarbeiter-Liste als Tabelle (Variante A), Aktionen hinter ⋯ */
+  #screen-admin .ma-tab-huelle{margin-top:8px;}
+  @media (max-width:899px){ #screen-admin .ma-tab-huelle{overflow-x:auto;} }
+  #screen-admin table.ma-tab{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;}
+  #screen-admin table.ma-tab th{font-size:12px;color:#6B6B6B;font-weight:700;text-align:left;padding:8px 10px;border-bottom:2px solid #E3E3DD;white-space:nowrap;}
+  #screen-admin table.ma-tab td{padding:6px 10px;border-bottom:1px solid #EEEEE8;vertical-align:middle;}
+  #screen-admin table.ma-tab tbody tr:nth-child(even) td{background:#F7F7F4;}
+  @media (hover:hover) and (pointer:fine){ #screen-admin table.ma-tab tbody tr:hover td{background:#FAFBF0;} }
+  #screen-admin table.ma-tab tr.ma-aus td{color:#6B6B6B;}
+  .ma-tab .ma-leer{color:#6B6B6B;font-size:12px;}
+  .ma-tab .ma-klein{display:block;font-size:12px;color:#6B6B6B;font-weight:400;}
+  .ma-tab .ma-warn{color:#9A5B00;}
+  .ma-tab .ma-rot{color:#B42318;}
+  .ma-tab .ma-std{white-space:nowrap;}
+  .ma-tab .ma-balken{display:inline-block;width:60px;height:6px;border-radius:3px;background:#EEEEE8;vertical-align:middle;margin-left:8px;overflow:hidden;}
+  .ma-tab .ma-balken i{display:block;height:100%;background:#C5D32A;}
+  .ma-tab .ma-akt{text-align:right;white-space:nowrap;position:relative;width:1%;}
+  .ma-tab .ma-mehr{font:inherit;font-size:20px;line-height:1;width:40px;height:40px;border:1px solid transparent;border-radius:8px;background:none;cursor:pointer;color:#4D4D4D;}
+  .ma-tab .ma-mehr[aria-expanded="true"]{border-color:#CFCFC8;background:#fff;}
+  @media (hover:hover) and (pointer:fine){ .ma-tab .ma-mehr:hover{border-color:#CFCFC8;background:#fff;} }
+  .ma-tab .ma-mehr:focus-visible{outline:2px solid #4D4D4D;outline-offset:2px;}
+  .ma-tab .ma-mehr:disabled{opacity:.35;cursor:default;}
+  #screen-admin .ma-tab .ma-menue{position:fixed;z-index:50;display:flex;flex-direction:column;gap:2px;min-width:200px;padding:6px;background:#fff;border-radius:14px;
+    box-shadow:0 0 0 1px rgba(0,0,0,.06),0 4px 12px rgba(0,0,0,.08),0 12px 24px rgba(0,0,0,.06);transform-origin:top right;
+    transition:opacity .15s cubic-bezier(.23,1,.32,1),transform .15s cubic-bezier(.23,1,.32,1);}
+  #screen-admin .ma-tab .ma-menue.hoch{transform-origin:bottom right;}
+  @starting-style{ #screen-admin .ma-tab .ma-menue{opacity:0;transform:scale(.97);} }
+  #screen-admin .ma-tab .ma-menue[hidden]{display:none;}
+  #screen-admin .ma-tab .ma-menue .knopf-klein{width:100%;text-align:left;min-height:44px;margin:0;border:0;background:none;border-radius:8px;font-weight:400;
+    color:#2B2B2B;transition:background-color .15s ease-out;}
+  @media (hover:hover) and (pointer:fine){ #screen-admin .ma-tab .ma-menue .knopf-klein:hover{background:#F2F2F2;} }
+  #screen-admin .ma-tab .ma-menue .knopf-klein:focus-visible{outline:2px solid #4D4D4D;outline-offset:-2px;background:#F2F2F2;}
+  #screen-admin .ma-tab .ma-menue .knopf-klein.warn{color:#B42318;font-weight:700;}
+  #screen-admin .ma-tab .ma-mehr{transition:background-color .15s ease-out,border-color .15s ease-out;}
+  /* Bewegung nach Emil Kowalski (Max 2026-12-16): Haeufiges nicht animieren, Druck-Rueckmeldung, Dialog weich */
+  #screen-admin.ohne-auftritt .rise,#screen-admin.ohne-auftritt .bar{animation:none;}
+  #screen-admin .bar{animation:adm-wachsen .3s cubic-bezier(.23,1,.32,1) both;}
+  @keyframes adm-wachsen{from{transform:scaleX(.6);opacity:.5;}to{transform:none;opacity:1;}}
+  #screen-admin .pulse{animation:adm-pulse 2s ease-out 1;}
+  #screen-admin :is(.btn-p,.btn-s,.btn-d,.adm-knopf,.knopf-klein,.knopf-mittel,.start-knopf,button.adm-sys,.ma-mehr,.nf-knopf),.adm-dlg-person,.adm-dlg-x{
+    transition:transform 120ms cubic-bezier(.23,1,.32,1),background-color .15s ease,border-color .15s ease,box-shadow .15s ease,color .15s ease;}
+  #screen-admin :is(.btn-p,.btn-s,.btn-d,.adm-knopf,.knopf-klein,.knopf-mittel,.start-knopf,button.adm-sys,.ma-mehr,.nf-knopf):active:not(:disabled),
+  .adm-dlg-person:active,.adm-dlg-x:active{transform:scale(.97);}
+  .adm-dlg-hg{transition:opacity .2s cubic-bezier(.23,1,.32,1);}
+  .adm-dlg{transition:opacity .2s cubic-bezier(.23,1,.32,1),transform .2s cubic-bezier(.23,1,.32,1);}
+  @starting-style{ .adm-dlg-hg{opacity:0;} .adm-dlg{opacity:0;transform:scale(.97);} }
+  .adm-dlg-hg.zu{opacity:0;transition-duration:.15s;}
+  .adm-dlg-hg.zu .adm-dlg{opacity:0;transform:scale(.97);transition-duration:.15s;}
+  @media (hover:none){
+    #screen-admin .btn-p:hover .arr,#screen-admin .btn-i:hover svg,#screen-admin .adm-pill:hover .lock{transform:none;}
+  }
+  @media (prefers-reduced-motion:reduce){
+    #screen-admin .rise,#screen-admin .bar,#screen-admin .pulse{animation:none;}
+    #screen-admin .ma-tab .ma-menue,.adm-dlg{transition:opacity .15s ease;transform:none;}
+    #screen-admin :is(.btn-p,.btn-s,.btn-d,.adm-knopf,.knopf-klein,.knopf-mittel,.start-knopf,button.adm-sys,.ma-mehr,.nf-knopf):active,.adm-dlg-person:active{transform:none;}
+  }
+  @media (max-width:899px){
+    #screen-admin .ma-tab td.ma-akt,#screen-admin .ma-tab th.ma-akt{position:sticky;right:0;background:#fff;box-shadow:-8px 0 8px -8px rgba(0,0,0,.15);}
+  }
+  /* Personenliste (Dialog, liegt ausserhalb von #screen-admin) */
+  .adm-dlg-hg{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-start;justify-content:center;padding:8vh 16px;z-index:1000;}
+  .adm-dlg{background:#FFFFFF;border-radius:16px;width:100%;max-width:480px;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,.2);color:#2B2B2B;}
+  .adm-dlg-kopf{padding:18px 18px 10px;display:flex;flex-direction:column;gap:10px;}
+  .adm-dlg-zeile{display:flex;justify-content:space-between;align-items:center;}
+  .adm-dlg-zeile h3{margin:0;font-size:17px;}
+  .adm-dlg-x{background:none;border:0;min-width:44px;min-height:44px;font-size:22px;cursor:pointer;border-radius:8px;color:#4D4D4D;font-family:inherit;}
+  @media (hover:hover) and (pointer:fine){ .adm-dlg-x:hover{background:#F2F2F2;} }
+  .adm-dlg input.adm-dlg-suche{width:100%;min-height:44px;margin:0;padding:0 12px;border:1px solid #CFCFC7;border-radius:8px;font-family:inherit;font-size:15px;color:#2B2B2B;background:#FFFFFF;}
+  .adm-dlg-hinweis{margin:0;padding:8px 10px;font-size:13px;color:#6B6B6B;}
+  .adm-dlg-hinweis.schlecht{color:var(--rot);}
+  .adm-dlg-liste{overflow:auto;padding:0 10px 12px;}
+  .adm-dlg-person{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;min-height:48px;padding:4px 10px;border:0;border-bottom:1px solid #F0F0EA;background:none;text-align:left;font-family:inherit;font-size:15px;cursor:pointer;border-radius:6px;color:#2B2B2B;}
+  @media (hover:hover) and (pointer:fine){ .adm-dlg-person:hover{background:#F2F2F2;} }
+  .adm-dlg-person:focus-visible{background:#F2F2F2;outline:2px solid #4D4D4D;outline-offset:-2px;}
+  .adm-dlg-name{display:flex;flex-direction:column;gap:1px;min-width:0;}
+  .adm-dlg-name small{font-size:12px;color:#6B6B6B;}
+  .adm-dlg-stand{font-size:12px;color:#6B6B6B;text-align:right;}
+  .adm-dlg-stand.ja{color:#3d6b12;}
+  .adm-dlg-stand.nein{color:var(--rot);}
+  .adm-dlg-stand.offen{color:#4A5410;font-weight:700;background:#EEF3C9;border-radius:999px;padding:2px 8px;}
+  /* Wochenplanung "Wer fehlt": drei Gruppen, ein Name je Zeile (Entscheidung Max 2026-12-16) */
+  .wf-spalten{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:12px;}
+  .wf-gruppe{border:1px solid #E3E3DD;border-radius:10px;padding:12px 14px;background:#FFFFFF;}
+  .wf-gruppe.wichtig{border:2px solid #4D4D4D;background:#FAFBF0;box-shadow:inset 4px 0 0 #C5D32A;}
+  .wf-gruppe h4{margin:0 0 2px;font-size:14px;display:flex;justify-content:space-between;gap:8px;}
+  .wf-anz{background:#ECECE6;border-radius:999px;padding:1px 9px;font-size:13px;font-variant-numeric:tabular-nums;}
+  .wf-gruppe.wichtig .wf-anz{background:#C5D32A;}
+  .wf-unter{font-size:12px;color:#6B6B6B;margin-bottom:8px;}
+  .wf-leer{font-size:14px;color:#6B6B6B;}
+  .wf-gruppe ol{margin:0;padding:0;list-style:none;}
+  .wf-gruppe li{padding:6px 0;border-top:1px solid #F0F0EA;font-size:15px;display:flex;justify-content:space-between;gap:8px;}
+  .wf-gruppe li small{color:#6B6B6B;font-size:12px;white-space:nowrap;}
+  /* C: KW-Zeile behaelt in allen Reitern ihren Platz (leer, wo sie nichts bewirkt); Scrollleiste verschiebt nichts */
+  #admin-woche.leer{visibility:hidden;}
+  html:has(#screen-admin:not(.verborgen)){scrollbar-gutter:stable;}
+  /* C: Inhalt beginnt in allen Reitern auf derselben Hoehe */
+  #screen-admin #admin-inhalt{padding-top:24px;}
+  #screen-admin #admin-inhalt > :first-child{margin-top:0 !important;}
+  #screen-admin #admin-inhalt > .adm-main:first-child{padding-top:0;}
+  @media (max-width:699px){ #screen-admin #admin-inhalt{padding-top:16px;} }
 
   /* ---------- Mitarbeiter von Hand pflegen ---------- */
   .ma-leiste{display:flex;gap:8px;align-items:center;}
@@ -3752,7 +3917,7 @@ async function vertretungenZumBehalten(T, h) {
   catch (_) {
     aktivId = null;
     if (h && h.v === 2 && h.zugaenge.some((z) => z.typ === "pk")) {
-      tresor.hinweis = "Der Status der Vertretung war nicht lesbar. Ihr Tresor-Zugang ist deshalb weggefallen: Bitte unter Einstellungen › Vertretung neu freigeben.";
+      tresor.hinweis = "Der Status der Vertretung war nicht lesbar. Ihr Tresor-Zugang ist deshalb weggefallen: Bitte unter Alle Funktionen › Vertretung neu freigeben.";
     }
   }
   if (!aktivId) return liste;
@@ -4195,23 +4360,25 @@ function tresorZuep() {
    die Zeichenfunktion zu. Meldungen (adminMeldung) immer NACH
    adminZeichnen setzen, weil adminZeichnen sie zuerst loescht.
 ===================================================================== */
-const WOCHEN_ANSICHTEN = new Set(["start", "woche", "zeiten", "export", "boerse"]);
-const MEHR_ANSICHTEN = new Set(["zeiten", "vorlage", "dispo", "export", "tresor", "push", "vertretung", "fedexmail", "zuep"]);
+const WOCHEN_ANSICHTEN = new Set(["start", "woche", "zeiten", "export", "boerse", "plan"]);
+const MEHR_ANSICHTEN = new Set(["zeiten", "vorlage", "dispo", "export", "tresor", "push", "vertretung", "fedexmail", "zuep", "plan"]);
 const ANSICHT_TITEL = {
-  woche: "Wochenplanung", mitarbeiter: "Mitarbeiter", mehr: "Einstellungen", zeiten: "Zeiten und Frist",
+  woche: "Wochenplanung", mitarbeiter: "Mitarbeiter", mehr: "Alle Funktionen", zeiten: "Zeiten und Frist",
   vorlage: "Dispo-Vorlage", dispo: "Fertige Dispo einlesen", export: "Verfügbarkeiten exportieren", tresor: "Tresor",
   nachfrist: "Abgabe für eine Person: öffnen oder selbst eintragen", boerse: "Schichtbörse", push: "Benachrichtigungen (Push)", vertretung: "Vertretung",
-  fedexmail: "FedEx-Mail", zuep: "ZÜP-Liste"
+  fedexmail: "FedEx-Mail", zuep: "ZÜP-Liste", plan: "Wochenübersicht"
 };
 // Funktionsdeklarationen sind gehoisted, deshalb darf die Zuordnung hier oben stehen.
 const ADMIN_ANSICHTEN = {
   start: adminStart, woche: adminWoche, mitarbeiter: adminMitarbeiter, mehr: adminMehr,
   zeiten: adminZeiten, vorlage: adminVorlage, dispo: adminPlanung, export: adminExport, tresor: adminTresor,
   nachfrist: adminNachfrist, boerse: adminBoerse, push: adminPush, vertretung: adminVertretung,
-  fedexmail: adminFedexMail, zuep: adminZuep
+  fedexmail: adminFedexMail, zuep: adminZuep, plan: adminPlanUebersicht
 };
 
 function adminAnsicht(id) {
+  const sa = document.getElementById("screen-admin");
+  if (sa) sa.classList.add("ohne-auftritt");
   admin.ansicht = id;
   adminZeichnen();
   window.scrollTo({ top: 0 });
@@ -4228,6 +4395,7 @@ const ADM_IKONEN = {
   tausch: '<path d="M7 7h11l-3-3M17 17H6l3 3"></path>',
   download: '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"></path>',
   haken: '<path d="M5 12l5 5 9-10"></path>',
+  lupe: '<circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path>',
   warn: '<path d="M12 7v6M12 17v.5"></path>',
   schlossOffen: '<rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 7.5-2"></path>',
   schlossZu: '<rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0"></path>'
@@ -4607,41 +4775,71 @@ function startSchnellaktionen() {
     return k;
   };
 
-  // 1) Abgabe nachtraeglich oeffnen: gleiche Server-Funktion wie die Liste (nachfrist_oeffnen, Migration 0015)
-  const k1 = karte("Abgabe nachträglich öffnen", "person",
-    "Für Nachzügler oder Falsch-Klick. " + NACHFRIST_MINUTEN + " Minuten offen, nur für diese Person – oder in der Liste selbst eintragen.", "d2");
-  const lab = el("label", null, "Personalnummer");
-  lab.htmlFor = "adm-pnr";
-  k1.appendChild(lab);
-  const feld = el("div", "adm-feld");
-  const pnr = document.createElement("input");
-  pnr.id = "adm-pnr";
-  pnr.type = "text";
-  pnr.autocomplete = "off";
-  pnr.placeholder = "Personalnummer eingeben";
-  const bOeffnen = admKnopf("Öffnen", "btn-d", null);
-  feld.appendChild(pnr); feld.appendChild(bOeffnen);
-  k1.appendChild(feld);
+  // 1) Abgabe nachtraeglich oeffnen: Person aus der Liste waehlen (Namen nur lokal aus dem Tresor, Entscheidung Max 2026-12-16),
+  //    dann oeffnen (nachfrist_oeffnen, Migration 0015) oder selbst eintragen (Ansicht "nachfrist", Migration 0019)
+  const k1 = karte("Abgabe nachholen", "person", "Für eine Person öffnen oder selbst eintragen.", "d2");
+  const bWahl = admKnopf("", "btn-s adm-wahl", null);
+  const wahlLeer = () => {
+    bWahl.textContent = "";
+    bWahl.appendChild(admIkon("lupe", 16, 2.2));
+    bWahl.appendChild(el("span", null, "Person auswählen …"));
+  };
+  wahlLeer();
+  k1.appendChild(bWahl);
+  const zwei = el("div", "adm-reihe adm-zwei");
+  const oeffnenText = "Öffnen (" + NACHFRIST_MINUTEN + " Min.)";
+  const bOeffnen = admKnopf(oeffnenText, "btn-d", null);
+  const bSelbst = admKnopf("Selbst eintragen", "btn-s", null);
+  bOeffnen.disabled = true;
+  bSelbst.disabled = true;
+  zwei.appendChild(bOeffnen); zwei.appendChild(bSelbst);
+  k1.appendChild(zwei);
   const rueck = el("div", "adm-rueck");
   rueck.setAttribute("role", "status");
   k1.appendChild(rueck);
-  const liste = el("button", "adm-link", "Liste aller Personen anzeigen");
+  const liste = el("button", "adm-link", "Alle mit Stand");
   liste.type = "button";
   liste.style.alignSelf = "flex-start";
   liste.onclick = () => adminAnsicht("nachfrist");
   k1.appendChild(liste);
+  let gewaehlt = null;
   let okTimer = null;
-  const oeffnen = async () => {
-    const pn = pnr.value.trim();
+  const setze = (p) => {
+    gewaehlt = p.pn;
+    bWahl.textContent = "";
+    bWahl.appendChild(admIkon("person", 16, 2.2));
+    const t = el("span");
+    t.appendChild(namensKnoten(p.name));
+    t.appendChild(el("span", "adm-wahl-stand", " · " + p.stand));
+    bWahl.appendChild(t);
     rueck.className = "adm-rueck";
     rueck.textContent = "";
-    if (!pn) { rueck.className = "adm-rueck schlecht"; rueck.textContent = "Bitte eine Personalnummer eingeben."; pnr.focus(); return; }
+    clearTimeout(okTimer);
+    bOeffnen.textContent = oeffnenText;
+    bOeffnen.classList.remove("btn-ok");
+    bOeffnen.disabled = false;
+    bSelbst.disabled = false;
+    bOeffnen.focus();
+  };
+  bWahl.onclick = () => personenWahlDialog(setze, bWahl);
+  bSelbst.onclick = () => {
+    if (!gewaehlt) return;
+    admin.nachfristSelbst = gewaehlt;   // Ansicht "nachfrist" oeffnet direkt das Eintrageformular
+    adminAnsicht("nachfrist");
+  };
+  const oeffnen = async () => {
+    const pn = gewaehlt;
+    if (!pn) return;
+    rueck.className = "adm-rueck";
+    rueck.textContent = "";
     bOeffnen.disabled = true;
+    bSelbst.disabled = true;
     let erg;
     try { erg = await sb.rpc("nachfrist_oeffnen", { p_personalnummer: pn, p_minuten: NACHFRIST_MINUTEN }); }
     catch (e) { erg = { error: { message: String(e.message || e) } }; }
-    bOeffnen.disabled = false;
     if (erg.error || !erg.data) {
+      bOeffnen.disabled = false;
+      bSelbst.disabled = false;
       rueck.className = "adm-rueck schlecht";
       rueck.textContent = "Nicht geöffnet: " + (erg.error ? erg.error.message : "keine Antwort vom Server");
       return;
@@ -4649,19 +4847,19 @@ function startSchnellaktionen() {
     const name = stammProfile[pn] && stammProfile[pn].name ? stammProfile[pn].name + " (Nr. " + pn + ")" : "Nr. " + pn;
     rueck.className = "adm-rueck gut";
     rueck.textContent = name + ": Abgabe für " + kwText(erg.data.kw_start_datum) + " offen bis " + uhrzeitText(erg.data.bis) + " Uhr.";
+    gewaehlt = null;
+    wahlLeer();
     bOeffnen.textContent = "✓ " + NACHFRIST_MINUTEN + " Min. offen";
     bOeffnen.classList.remove("btn-ok");
     void bOeffnen.offsetWidth;
     bOeffnen.classList.add("btn-ok");
     clearTimeout(okTimer);
-    okTimer = setTimeout(() => { bOeffnen.textContent = "Öffnen"; bOeffnen.classList.remove("btn-ok"); }, 2600);
-    pnr.value = "";
+    okTimer = setTimeout(() => { bOeffnen.textContent = oeffnenText; bOeffnen.classList.remove("btn-ok"); }, 2600);
   };
   bOeffnen.onclick = oeffnen;
-  pnr.addEventListener("keydown", (ev) => { if (ev.key === "Enter") oeffnen(); });
 
   // 2) Schichtboerse
-  const k2 = karte("Schichtbörse", "tausch", "Jemand fällt nach der Planung aus? Schicht freigeben, andere können übernehmen.", "d3");
+  const k2 = karte("Schichtbörse", "tausch", "Ausfall nach der Planung: Schicht freigeben.", "d3");
   const info = el("p");
   k2.appendChild(info);
   boerseStartInfo(info).catch(() => { /* Info bleibt leer (z. B. Migration 0016 fehlt) */ });
@@ -4670,88 +4868,298 @@ function startSchnellaktionen() {
   bB.style.alignSelf = "flex-start";
   k2.appendChild(bB);
 
-  // 3) Daten & Export
-  const k3 = karte("Daten & Export", "download", "Dispo-Excel einlesen oder die Abgaben für die Planung exportieren.", "d4");
-  k3.appendChild(el("div", "adm-fueller"));
-  const reihe = el("div", "adm-reihe");
-  reihe.appendChild(admKnopf("Dispo einlesen", "btn-s", () => adminAnsicht("dispo")));
-  reihe.appendChild(admKnopf("Export", "btn-s", () => adminAnsicht("export")));
-  k3.appendChild(reihe);
   return sec;
 }
 
-// Systemstatus rechts: Mitarbeiter, Stammliste, Dispo-Vorlage, Abgabefrist, Tresor
+// Reiter Mitarbeiter laedt seine Liste nachtraeglich: erst springen, wenn sie da ist (sonst verschiebt sie das Ziel)
+function mitarbeiterBereit(fertig) {
+  let n = 0;
+  const pruefen = () => {
+    if (admin.ansicht !== "mitarbeiter") return;   // inzwischen anderer Reiter: nichts mehr tun
+    const liste = document.querySelector("#admin-inhalt .ma-tab-huelle");
+    if (!liste && n++ < 30) { setTimeout(pruefen, 100); return; }
+    requestAnimationFrame(() => { if (admin.ansicht === "mitarbeiter") fertig(); });
+  };
+  pruefen();
+}
+// Menue "⋯" der Mitarbeiter-Tabelle: alle schliessen (EIN Listener fuer die ganze Seite) und am Knopf ausrichten
+function maMenuesZu() {
+  document.querySelectorAll("#admin-inhalt .ma-menue").forEach((m) => { m.hidden = true; });
+  document.querySelectorAll("#admin-inhalt .ma-mehr").forEach((m) => m.setAttribute("aria-expanded", "false"));
+}
+document.addEventListener("click", maMenuesZu);
+window.addEventListener("scroll", maMenuesZu, { passive: true });
+window.addEventListener("resize", maMenuesZu);
+function maMenueSetzen(knopf, menue) {
+  const r = knopf.getBoundingClientRect();
+  const h = menue.offsetHeight, b = menue.offsetWidth;
+  const unten = r.bottom + 4 + h <= window.innerHeight - 8;
+  menue.style.top = Math.max(8, unten ? r.bottom + 4 : r.top - 4 - h) + "px";
+  menue.classList.toggle("hoch", !unten);
+  menue.style.left = Math.max(8, Math.min(r.right - b, window.innerWidth - b - 8)) + "px";
+}
+// Name "Nachname, Vorname": Nachname fett, damit man Vor- und Nachname auseinanderhaelt
+function namensKnoten(name) {
+  const s = el("span");
+  const txt = String(name || "");
+  const i = txt.indexOf(",");
+  if (i > 0) { s.appendChild(el("b", null, txt.slice(0, i))); s.appendChild(document.createTextNode(txt.slice(i))); }
+  else s.textContent = txt;
+  return s;
+}
+
+// Personenliste fuer "Abgabe nachtraeglich oeffnen". Namen nur aus dem offenen Tresor (stammProfile); gesucht
+// wird nur hier im Browser, an den Server geht nur die Personalnummer. Stand der aktiven Woche wie in "nachfrist".
+async function personenWahlDialog(beiWahl, zurueckFokus) {
+  const hg = el("div", "adm-dlg-hg");
+  const box = el("div", "adm-dlg");
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+  box.setAttribute("aria-labelledby", "adm-dlg-titel");
+  const kopf = el("div", "adm-dlg-kopf");
+  const zeile = el("div", "adm-dlg-zeile");
+  const titel = el("h3", null, "Person auswählen");
+  titel.id = "adm-dlg-titel";
+  zeile.appendChild(titel);
+  const x = el("button", "adm-dlg-x", "×");
+  x.type = "button";
+  x.setAttribute("aria-label", "Schließen");
+  zeile.appendChild(x);
+  kopf.appendChild(zeile);
+  const suche = document.createElement("input");
+  suche.type = "search";
+  suche.placeholder = "Name oder Personalnummer";
+  suche.autocomplete = "off";
+  suche.className = "adm-dlg-suche";
+  suche.setAttribute("aria-label", "Name oder Personalnummer suchen");
+  kopf.appendChild(suche);
+  if (tresor.zustand !== "offen") kopf.appendChild(el("p", "adm-dlg-hinweis", "Tresor nicht offen: Es stehen nur Personalnummern da."));
+  box.appendChild(kopf);
+  const liste = el("div", "adm-dlg-liste");
+  liste.setAttribute("aria-live", "polite");
+  liste.appendChild(el("p", "adm-dlg-hinweis", TEXTE.laedt));
+  box.appendChild(liste);
+  hg.appendChild(box);
+  document.body.appendChild(hg);
+  // Hintergrund sperren, solange der Dialog offen ist (Tastatur und Screenreader bleiben im Dialog)
+  const hinten = document.getElementById("screen-admin");
+  if (hinten) hinten.inert = true;
+  const taste = (e) => {
+    if (e.key === "Escape") { zu(); return; }
+    if (e.key !== "Tab") return;
+    const f = Array.from(box.querySelectorAll("button, input")).filter((x) => !x.disabled);
+    if (!f.length) return;
+    if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+  };
+  const zu = () => {
+    document.removeEventListener("keydown", taste);
+    if (hinten) hinten.inert = false;
+    hg.classList.add("zu");
+    setTimeout(() => hg.remove(), 160);
+    if (zurueckFokus) zurueckFokus.focus();
+  };
+  document.addEventListener("keydown", taste);
+  x.onclick = zu;
+  hg.onclick = (e) => { if (e.target === hg) zu(); };
+  suche.focus();
+
+  const nameOder = (pn) => (stammProfile[pn] && stammProfile[pn].name) ? stammProfile[pn].name : "Nr. " + pn;
+  let d;
+  try {
+    const kwA = await sb.rpc("aktive_woche");
+    if (kwA.error) throw kwA.error;
+    const kw = kwA.data;
+    const r = await Promise.all([
+      sb.from("employees").select("personalnummer").eq("aktiv", true),
+      sb.from("submissions").select("personalnummer, abgegeben_am").eq("kw_start_datum", kw),
+      sb.from("nachfrist").select("personalnummer, bis").eq("kw_start_datum", kw),
+      sb.from("weeks").select("abgabefrist").eq("kw_start_datum", kw).maybeSingle()
+    ]);
+    for (const teil of r) if (teil.error) throw teil.error;
+    const nf = {};
+    (r[2].data || []).forEach((n) => { nf[n.personalnummer] = n.bis; });
+    d = {
+      aktive: (r[0].data || []).map((e) => e.personalnummer),
+      abgaben: new Map((r[1].data || []).map((a) => [a.personalnummer, a.abgegeben_am])),
+      nachfrist: nf,
+      frist: r[3].data ? r[3].data.abgabefrist : null
+    };
+  } catch (e) {
+    liste.textContent = "";
+    liste.appendChild(el("p", "adm-dlg-hinweis schlecht", "Die Liste konnte nicht geladen werden: " + String((e && e.message) || e)));
+    return;
+  }
+  const standVon = (pn) => {
+    const jetzt = new Date();
+    if (d.nachfrist[pn] && new Date(d.nachfrist[pn]) > jetzt) return { text: "offen bis " + uhrzeitText(d.nachfrist[pn]) + " Uhr", art: "offen" };
+    const zeit = d.abgaben.get(pn);
+    if (zeit) return { text: (d.frist && new Date(zeit) > new Date(d.frist) ? "nachgereicht " : "abgegeben ") + zeitpunktText(zeit), art: "ja" };
+    return { text: "noch nicht abgegeben", art: "nein" };
+  };
+  const zeichne = () => {
+    liste.textContent = "";
+    const q = suche.value.trim().toLowerCase();
+    const zeilen = d.aktive
+      .filter((pn) => !q || pn.toLowerCase().indexOf(q) >= 0 || nameOder(pn).toLowerCase().indexOf(q) >= 0)
+      .sort((a, b) => nameOder(a).localeCompare(nameOder(b), "de"));
+    if (!zeilen.length) { liste.appendChild(el("p", "adm-dlg-hinweis", "Niemand gefunden.")); return; }
+    zeilen.forEach((pn) => {
+      const st = standVon(pn);
+      const b = el("button", "adm-dlg-person");
+      b.type = "button";
+      const n = el("span", "adm-dlg-name");
+      n.appendChild(namensKnoten(nameOder(pn)));
+      if (stammProfile[pn] && stammProfile[pn].name) n.appendChild(el("small", null, "Nr. " + pn));
+      b.appendChild(n);
+      b.appendChild(el("span", "adm-dlg-stand " + st.art, st.text));
+      b.onclick = () => { zu(); beiWahl({ pn: pn, name: nameOder(pn), stand: st.text }); };
+      liste.appendChild(b);
+    });
+  };
+  suche.oninput = zeichne;
+  suche.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") { const b = liste.querySelector(".adm-dlg-person"); if (b) b.click(); }
+  });
+  zeichne();
+}
+
+// Systemstatus rechts: jede Zeile fuehrt mit einem Klick zur passenden Stelle (Entscheidung Max 2026-12-16)
 function startSystemFuellen(box, st) {
   box.querySelectorAll(".adm-notiz, .adm-sys, .adm-fuss").forEach((x) => x.remove());
-  const zeile = (art, titel, unter, aktion) => {
-    const z = el("div", "adm-sys");
+  const zeile = (art, titel, unter, ziel, zielText) => {
+    const z = el(ziel ? "button" : "div", "adm-sys");
+    if (ziel) { z.type = "button"; z.onclick = ziel; z.title = zielText; }
     const ico = el("span", "adm-sys-ico " + art);
     const IK = { ok: ["haken", 3.5], warn: ["warn", 3], neutral: ["uhrKlein", 2.6], schloss: [tresor.zustand === "offen" ? "schlossOffen" : "schlossZu", 2.6] };
     ico.appendChild(admIkon(IK[art][0], 12, IK[art][1]));
     z.appendChild(ico);
-    const t = el("div", "adm-sys-text");
+    const t = el("span", "adm-sys-text");
     t.appendChild(el("b", null, titel));
     const u = el("span");
     (Array.isArray(unter) ? unter : [unter]).forEach((x) => { if (x) u.appendChild(typeof x === "string" ? document.createTextNode(x) : x); });
     t.appendChild(u);
     z.appendChild(t);
-    if (aktion) z.appendChild(aktion);
+    if (ziel) z.appendChild(admIkon("rechts", 16, 2.2, "adm-sys-pfeil"));
     box.appendChild(z);
   };
-  const link = (text, beiKlick) => { const b = el("button", "adm-link", text); b.type = "button"; b.onclick = beiKlick; return b; };
+  const zuMitarbeiter = () => adminAnsicht("mitarbeiter");
+  const zuStammliste = () => {
+    adminAnsicht("mitarbeiter");
+    mitarbeiterBereit(() => {
+      const h = Array.from(document.querySelectorAll("#admin-inhalt h2")).find((x) => x.textContent === TEXTE.admin_stamm_titel);
+      if (h) h.scrollIntoView({ block: "start", behavior: "smooth" });
+    });
+  };
+  const nachOben = () => { window.scrollTo({ top: 0, behavior: "smooth" }); };   // dort steht die Tresor-Karte
 
   // Mitarbeiter
   const n = st.aktive.length;
   if (!n) {
-    zeile("warn", "Keine aktiven Mitarbeiter", warnSpan("Mitarbeiter anlegen oder Stammliste einspielen"), link("Öffnen", () => adminAnsicht("mitarbeiter")));
+    zeile("warn", "Keine aktiven Mitarbeiter", warnSpan("Mitarbeiter anlegen oder Stammliste einspielen"), zuMitarbeiter, "Mitarbeiter öffnen");
   } else if (tresor.zustand === "offen") {
     const ohne = st.aktive.filter((pn) => !(stammProfile[pn] && stammProfile[pn].name)).length;
     const ohneZugang = Object.keys(stammProfile).filter((pn) => st.aktive.indexOf(pn) < 0).length;
     const teile = [ohne ? warnSpan("⚠ " + ohne + " ohne Namen – unter Mitarbeiter ergänzen") : "Namen " + n + " von " + n + " im Tresor"];
     if (ohneZugang) teile.push(" · " + ohneZugang + (ohneZugang === 1 ? " Name" : " Namen") + " ohne Zugang");
-    zeile(ohne ? "warn" : "ok", n + " aktive Mitarbeiter", teile, null);
+    zeile(ohne ? "warn" : "ok", n + " aktive Mitarbeiter", teile, zuMitarbeiter, "Mitarbeiter öffnen");
   } else {
-    zeile("neutral", n + " aktive Mitarbeiter", tresor.zustand === "gesperrt" ? "Namen erst bei offenem Tresor sichtbar" : "Namen: noch kein Tresor", null);
+    zeile("neutral", n + " aktive Mitarbeiter", tresor.zustand === "gesperrt" ? "Namen erst bei offenem Tresor sichtbar" : "Namen: noch kein Tresor", zuMitarbeiter, "Mitarbeiter öffnen");
   }
 
   // Push (Migration 0017)
   if (n && admin.pushStatus) {
     const mitPush = st.aktive.filter((pn) => admin.pushStatus.has(pn)).length;
-    zeile(mitPush ? "ok" : "neutral", "Push-Nachrichten", mitPush + " von " + n + " aktiven Mitarbeitern haben Push an", link("Einstellungen", () => adminAnsicht("push")));
+    zeile(mitPush ? "ok" : "neutral", "Push-Nachrichten", mitPush + " von " + n + " aktiven Mitarbeitern haben Push an", () => adminAnsicht("push"), "Push-Einstellungen öffnen");
   }
 
   // Stammliste (Dateiname und Datum stehen im Tresor)
   const q = tresor.zustand === "offen" && tresor.inhalt && tresor.inhalt.quelle;
   if (q && q.dateiname) {
-    zeile("ok", "Stammliste", q.dateiname + (q.eingelesen_am ? " · " + zeitpunktText(q.eingelesen_am) : ""), null);
+    zeile("ok", "Stammliste", q.dateiname + (q.eingelesen_am ? " · " + zeitpunktText(q.eingelesen_am) : ""), zuStammliste, "Stammliste einspielen");
   } else if (tresor.zustand === "offen") {
-    zeile("warn", "Stammliste", warnSpan("noch nicht eingespielt"), link("Einspielen", () => adminAnsicht("mitarbeiter")));
+    zeile("warn", "Stammliste", warnSpan("noch nicht eingespielt"), zuStammliste, "Stammliste einspielen");
   } else {
-    zeile("neutral", "Stammliste", "Stand erst bei offenem Tresor sichtbar", null);
+    zeile("neutral", "Stammliste", "Stand erst bei offenem Tresor sichtbar", zuStammliste, "Stammliste einspielen");
   }
 
   // Dispo-Vorlage
-  if (st.vorlage) zeile("ok", "Dispo-Vorlage hinterlegt", (st.vorlage.dateiname || "Vorlage") + " · Stand " + zeitpunktText(st.vorlage.aktualisiert_am), null);
-  else zeile("warn", "Dispo-Vorlage fehlt", warnSpan("wird für den Dispo-Export gebraucht"), link("Hochladen", () => adminAnsicht("vorlage")));
+  if (st.vorlage) zeile("ok", "Dispo-Vorlage hinterlegt", (st.vorlage.dateiname || "Vorlage") + " · Stand " + zeitpunktText(st.vorlage.aktualisiert_am), () => adminAnsicht("vorlage"), "Dispo-Vorlage ersetzen");
+  else zeile("warn", "Dispo-Vorlage fehlt", warnSpan("wird für den Dispo-Export gebraucht"), () => adminAnsicht("vorlage"), "Dispo-Vorlage hochladen");
 
   // Abgabefrist
   zeile("neutral", "Abgabefrist", kwText(st.kw) + ": " + (st.frist ? fristWochentag(st.frist) + " " + zeitpunktText(st.frist) + " Uhr" : "keine Frist"),
-    link("Ändern", () => adminAnsicht("zeiten")));
+    () => adminAnsicht("zeiten"), "Frist ändern");
 
   // Tresor
   if (tresor.zustand === "offen") {
-    zeile("schloss", "Tresor offen", tresor.gemerkt ? "Passwort auf diesem Gerät gemerkt" : "Offen bis zum Abmelden", null);
+    zeile("schloss", "Tresor offen", tresor.gemerkt ? "Passwort auf diesem Gerät gemerkt" : "Offen bis zum Abmelden", () => adminAnsicht("tresor"), "Tresor-Einstellungen öffnen");
   } else if (tresor.zustand === "gesperrt") {
-    zeile("schloss", "Tresor gesperrt", "Ohne Tresor nur Personalnummern", link("Öffnen", () => { window.scrollTo({ top: 0, behavior: "smooth" }); }));
+    zeile("schloss", "Tresor gesperrt", "Ohne Tresor nur Personalnummern", nachOben, "Tresor öffnen");
   } else if (tresor.zustand === "leer") {
-    zeile("warn", "Kein Tresor", "Noch nicht angelegt", link("Anlegen", () => { window.scrollTo({ top: 0, behavior: "smooth" }); }));
+    zeile("warn", "Kein Tresor", "Noch nicht angelegt", nachOben, "Tresor anlegen");
   } else {
-    zeile("warn", tresorKurz(), tresor.fehler || "", link("Details", () => adminAnsicht("tresor")));
+    zeile("warn", tresorKurz(), tresor.fehler || "", () => adminAnsicht("tresor"), "Tresor-Details öffnen");
   }
   const sysZeilen = box.querySelectorAll(".adm-sys");
   if (sysZeilen.length) sysZeilen[sysZeilen.length - 1].style.borderBottom = "0";
-  box.appendChild(el("p", "adm-fuss",
-    "Namen und Profile liegen verschlüsselt im Tresor. Lesen kann sie nur, wer das Tresor-Passwort kennt – nicht der Datenbank-Anbieter."));
+}
+
+// ---------- "Alle Funktionen" > Wochenuebersicht: veroeffentlichte Planung, Person x Tag (nur lesen) ----------
+async function adminPlanUebersicht(ziel) {
+  const kw = admin.kw;
+  const karte = el("div", "karte");
+  karte.appendChild(el("h2", null, "Wochenübersicht " + kwText(kw) + " · " + kwZeitraum(kw)));
+  const box = el("div");
+  box.appendChild(el("p", null, TEXTE.laedt));
+  karte.appendChild(box);
+  ziel.appendChild(karte);
+  const r = await sb.from("planung").select("personalnummer, datum, schicht_id, beginn, ende").eq("kw_start_datum", kw);
+  if (admin.ansicht !== "plan" || admin.kw !== kw) return;
+  box.textContent = "";
+  if (r.error) { box.appendChild(el("div", "meldung schlecht", "Die Planung konnte nicht geladen werden: " + r.error.message)); return; }
+  const zeilen = r.data || [];
+  if (!zeilen.length) {
+    box.appendChild(el("p", "hinweisbox", "Für " + kwText(kw) + " ist noch keine Planung veröffentlicht. Den Entwurf siehst du in der Wochenplanung nach „Planung berechnen“."));
+    box.appendChild(kleinerKnopf("→ Wochenplanung", () => adminAnsicht("woche")));
+    return;
+  }
+  const tage = [0, 1, 2, 3, 4].map((i) => addTage(kw, i));
+  const kurz = ["Mo", "Di", "Mi", "Do", "Fr"];
+  const dauer = (z) => { const a = minuten(z.beginn); let b = minuten(z.ende); if (b <= a) b += 1440; return b - a; };
+  const std = (m) => (m / 60).toFixed(1).replace(".", ",");
+  const nameVon = (pn) => (stammProfile[pn] && stammProfile[pn].name) ? stammProfile[pn].name : "Nr. " + pn;
+  const nachPn = {};
+  zeilen.forEach((z) => { (nachPn[z.personalnummer] = nachPn[z.personalnummer] || []).push(z); });
+  const pns = Object.keys(nachPn).sort((a, b) => nameVon(a).localeCompare(nameVon(b), "de"));
+  box.appendChild(el("p", "zahl", pns.length + " Personen eingeplant · " + zeilen.length + " Schichten · F = Früh, S = Spät, O = Office"));
+  const wrap = el("div", "auto-wrap");
+  const tab = el("table", "auto-tab");
+  const kopf = el("tr");
+  ["Name"].concat(kurz, ["Schichten", "Std", "Kategorie"]).forEach((t) => { const th = el("th", null, t); th.setAttribute("scope", "col"); kopf.appendChild(th); });
+  tab.appendChild(kopf);
+  pns.forEach((pn) => {
+    const mine = nachPn[pn];
+    const tr = el("tr");
+    tr.appendChild(el("td", null, nameVon(pn)));
+    tage.forEach((d) => {
+      const c = el("td");
+      const arten = mine.filter((z) => z.datum === d).map((z) => z.schicht_id);
+      if (arten.length) {
+        const f = arten.indexOf("FRUEH") >= 0, sp = arten.indexOf("SPAET") >= 0, o = arten.indexOf("LANG") >= 0;
+        const txt = [f ? "F" : "", sp ? "S" : "", o ? "O" : ""].filter(Boolean).join("+");
+        c.appendChild(el("span", "auto-chip " + (f && sp ? "auto-fs" : f ? "auto-f" : sp ? "auto-s" : "auto-o"), txt));
+      } else c.textContent = "–";
+      tr.appendChild(c);
+    });
+    tr.appendChild(el("td", null, String(mine.length)));
+    tr.appendChild(el("td", null, std(mine.reduce((m, z) => m + dauer(z), 0))));
+    const p = stammProfile[pn];
+    tr.appendChild(el("td", null, p ? (p.kategorie === "teilzeit" ? "Teilzeit" : "Minijob") : "–"));
+    tab.appendChild(tr);
+  });
+  wrap.appendChild(tab);
+  box.appendChild(wrap);
 }
 
 // ---------- "Einstellungen" (frueher "Mehr"): zweite Startseite ----------
@@ -4762,6 +5170,22 @@ function adminMehr(ziel) {
   ziel.appendChild(raster);
   ziel = raster;
   ziel.appendChild(startKnopf("Zeiten und Frist", fristInfo + " · Standardzeiten", () => adminAnsicht("zeiten")).knopf);
+  ziel.appendChild(startKnopf("Abgabe nachholen", "Für eine Person öffnen oder selbst eintragen", () => adminAnsicht("nachfrist")).knopf);
+  ziel.appendChild(startKnopf("Wochenübersicht", "Wer arbeitet wann – veröffentlichte Planung der gewählten Woche", () => adminAnsicht("plan")).knopf);
+  // Funktionen im Reiter Mitarbeiter: dorthin wechseln und zur Stelle springen (bzw. den Knopf ausloesen)
+  const zuMa = (text, klicken) => () => {
+    adminAnsicht("mitarbeiter");
+    mitarbeiterBereit(() => {
+      const z = Array.from(document.querySelectorAll("#admin-inhalt h2, #admin-inhalt summary, #admin-inhalt button")).find((x) => x.textContent.trim() === text);
+      if (!z) return;
+      if (z.tagName === "SUMMARY" && z.parentElement && !z.parentElement.open) z.parentElement.open = true;
+      z.scrollIntoView({ block: "start", behavior: "smooth" });
+      if (klicken) z.click();
+    });
+  };
+  ziel.appendChild(startKnopf("Stammliste einspielen", "Excel einspielen: Zugänge, Namen, Lohndaten", zuMa(TEXTE.admin_stamm_titel)).knopf);
+  ziel.appendChild(startKnopf("Stammliste herunterladen (Excel)", "Im Reiter Mitarbeiter: Knopf „Stammliste herunterladen“", zuMa("Stammliste herunterladen (Excel)")).knopf);
+  ziel.appendChild(startKnopf("Passwort zurücksetzen", "Neues Startpasswort für eine Person", zuMa(TEXTE.admin_pw_titel)).knopf);
   const kv = startKnopf("Dispo-Vorlage", null, () => adminAnsicht("vorlage"));
   kv.info.textContent = "";
   if (st && st.vorlage) kv.info.appendChild(document.createTextNode("✓ " + (st.vorlage.dateiname || "Vorlage") + " · Stand " + zeitpunktText(st.vorlage.aktualisiert_am)));
@@ -4776,6 +5200,8 @@ function adminMehr(ziel) {
   ziel.appendChild(startKnopf("ZÜP-Liste", (zz ? "Stand " + deDatum(zz.stand) + " · " : "") + "Farben grün/gelb/rot in der FedEx-Datei", () => adminAnsicht("zuep")).knopf);
   ziel.appendChild(startKnopf("Tresor", tresorKurz() + (tresor.zustand === "offen" ? (istVertretung() ? " · Gerät vergessen" : " · Passwort ändern, Gerät vergessen") : ""), () => adminAnsicht("tresor")).knopf);
   if (!istVertretung()) ziel.appendChild(startKnopf("Vertretung", "Konto für deine Vertretung anlegen, freigeben, sperren", () => adminAnsicht("vertretung")).knopf);
+  const titelVon = (k) => (k.querySelector(".start-titel") || k).textContent;
+  Array.from(raster.children).sort((a, b) => titelVon(a).localeCompare(titelVon(b), "de")).forEach((k) => raster.appendChild(k));
   if (!st) adminStatusLaden().then(() => { if (admin.ansicht === "mehr") adminZeichnen(); }).catch(() => { /* Infos bleiben allgemein */ });
 }
 
@@ -4827,7 +5253,8 @@ function adminNachfrist(ziel) {
       .sort((a, b) => (offen(b) - offen(a)) || nameOder(a).localeCompare(nameOder(b), "de"));
     if (!zeilen.length) { liste.appendChild(el("p", null, "Niemand gefunden.")); return; }
     zeilen.forEach((pn) => {
-      const z = el("div", "nf-zeile" + (offen(pn) ? " offen" : ""));
+      const z = el("div", "nf-zeile" + (offen(pn) ? " offen" : "") + (admin.nfMarkiert === pn && offen(pn) ? " nf-markiert" : ""));
+      z.dataset.pn = pn;
       const b = el("button", "nf-knopf");
       b.type = "button";
       b.appendChild(el("span", "nf-name", nameOder(pn)));
@@ -5065,7 +5492,24 @@ function adminNachfrist(ziel) {
     if (admin.ansicht !== "nachfrist" || !document.body.contains(liste)) { clearInterval(uhr); return; }
     zeichneListe();
   }, 30000);
-  laden().catch((e) => adminMeldung("schlecht", String(e.message || e)));
+  // Von der Startseite ("Selbst eintragen"): nach dem Laden direkt das Formular dieser Person oeffnen
+  const direkt = admin.nachfristSelbst;
+  admin.nachfristSelbst = null;
+  // Aus Mitarbeiter "⋯ › Abgabe oeffnen": hier oeffnen, damit Stand und Countdown in dieser Liste stehen; Zeile markieren
+  const aufmachen = admin.nachfristOeffnen;
+  admin.nachfristOeffnen = null;
+  admin.nfMarkiert = aufmachen || null;   // bleibt beim Neuzeichnen alle 30 s erhalten
+  laden()
+    .then(async () => {
+      if (aufmachen && d && d.aktive.indexOf(aufmachen) >= 0) {
+        await oeffnen(aufmachen, NACHFRIST_MINUTEN, document.createElement("button"));
+        const z = liste.querySelector('.nf-zeile[data-pn="' + aufmachen + '"]');
+        if (z) { z.classList.add("nf-markiert"); z.scrollIntoView({ block: "center", behavior: "smooth" }); }
+        return;
+      }
+      if (direkt && d && d.aktive.indexOf(direkt) >= 0) return selbstEintragen(direkt, document.createElement("button"));
+    })
+    .catch((e) => adminMeldung("schlecht", String(e.message || e)));
 }
 
 // ---------- Start > Schichtbörse (Ausfall nach der Planung, Migration 0016) ----------
@@ -5209,7 +5653,7 @@ async function fedexMailEntwurf(kw, dateiname, empfaengerPromise, art, text) {
     document.body.removeChild(a);
     let hinweis = "Mail-Entwurf geöffnet. Bitte die heruntergeladene Datei " + dateiname + " in die Mail ziehen und selbst senden.";
     if (wert === null) hinweis += " Die Empfänger konnten nicht geladen werden (Netz?). Bitte im Entwurf selbst eintragen oder es gleich noch einmal versuchen.";
-    else if (!adressen.length) hinweis += " Empfänger unter Einstellungen › FedEx-Mail eintragen.";
+    else if (!adressen.length) hinweis += " Empfänger unter Alle Funktionen › FedEx-Mail eintragen.";
     adminMeldung(art || "gut", (text ? text + " " : "") + hinweis);
     // Falls der Browser das Oeffnen blockiert hat: derselbe Entwurf zum Antippen
     const box = $("admin-meldung");
@@ -5337,7 +5781,7 @@ async function zuepFuerExport() {
         const p = await zuepErlaubnis(zeiger, true);
         if (p === "granted") {
           const e = await zuepDateiAuswerten(await zeiger.getFile());
-          // Im Hintergrund speichern: der Download wartet nie auf Supabase. Ein Fehler steht danach unter Einstellungen › ZÜP-Liste.
+          // Im Hintergrund speichern: der Download wartet nie auf Supabase. Ein Fehler steht danach unter Alle Funktionen › ZÜP-Liste.
           zuepAblageFehler = null;
           zuepImTresorAblegen(e).catch((x) => { zuepAblageFehler = String((x && x.message) || x); });
           if (e.unklar.length) hinweise.push(zuepUnklarText(e.unklar));
@@ -5351,7 +5795,7 @@ async function zuepFuerExport() {
   }
   const t = tresorZuep();
   if (t) return { personen: t.personen, quelle: "tresor", stand: t.stand, hinweise: hinweise };
-  if (!hinweise.length) hinweise.push(zuepVerknuepfbar() ? "Keine ZÜP-Liste verknüpft (Einstellungen › ZÜP-Liste)." : "ZÜP-Farben gibt es nur in Chrome oder Edge am PC.");
+  if (!hinweise.length) hinweise.push(zuepVerknuepfbar() ? "Keine ZÜP-Liste verknüpft (Alle Funktionen › ZÜP-Liste)." : "ZÜP-Farben gibt es nur in Chrome oder Edge am PC.");
   return { personen: null, quelle: "keine", stand: null, hinweise: hinweise };
 }
 // Setzt e.farbe an den Eintraegen (pnVon(e) = Personalnummer oder leer) und liefert den Meldungstext.
@@ -5408,7 +5852,7 @@ async function boerseFedexDatei(knopf, d) {
   try {
     await autoBibliothekenLaden();
     if (!auto.vorlage) await autoVorlageAusDbLaden();
-    if (!auto.vorlage) throw new Error("Für die FedEx-Datei fehlt die Dispo-Vorlage (Einstellungen → Dispo-Vorlage).");
+    if (!auto.vorlage) throw new Error("Für die FedEx-Datei fehlt die Dispo-Vorlage (Alle Funktionen → Dispo-Vorlage).");
     const eintraege = r.eintraege.map((e) => ({
       datum: e.datum, art: e.art, nr: e.nr, beginn: e.beginn, ende: e.ende, alternativen: [],
       name: e.personalnummer ? String(stammProfile[e.personalnummer].name).trim() : "",
@@ -5840,7 +6284,7 @@ function tresorFormularAnlegen(karte) {
   karte.appendChild(el("h2", null, "Tresor anlegen"));
   karte.appendChild(el("p", "hinweisbox",
     "Namen und Profile der Mitarbeiter werden verschlüsselt gespeichert. Nur wer dieses Tresor-Passwort kennt, sieht Namen – " +
-    "auch der Datenbank-Anbieter nicht. Gib es nie weiter und bewahre es im Passwortmanager auf. Deine Vertretung bekommt einen eigenen Zugang (Einstellungen › Vertretung)."));
+    "auch der Datenbank-Anbieter nicht. Gib es nie weiter und bewahre es im Passwortmanager auf. Deine Vertretung bekommt einen eigenen Zugang (Alle Funktionen › Vertretung)."));
   const pw1 = passwortFeld("Tresor-Passwort (mindestens 16 Zeichen, am besten ein Satz)", "new-password");
   const pw2 = passwortFeld("Tresor-Passwort wiederholen", "new-password");
   const merken = kontrollKaestchen("Auf diesem Gerät merken (bis zum Abmelden; nur auf dem eigenen Dienstgerät)", false);
@@ -5916,9 +6360,9 @@ function tresorFormularOeffnen(karte, ohneVergessen) {
   d.style.marginTop = "12px";
   d.appendChild(el("summary", null, "Passwort vergessen?"));
   d.appendChild(el("p", null,
-    "Unter Einstellungen › Tresor kannst du den Tresor mit einem neuen Passwort überschreiben und danach die Stammliste (mit den Lohndaten-Spalten) unter Mitarbeiter neu einspielen. " +
+    "Unter Alle Funktionen › Tresor kannst du den Tresor mit einem neuen Passwort überschreiben und danach die Stammliste (mit den Lohndaten-Spalten) unter Mitarbeiter neu einspielen. " +
     "Zugänge bleiben unverändert; nur die gemerkten Dispo-Schreibweisen gehen verloren."));
-  d.appendChild(kleinerKnopf("→ Einstellungen › Tresor", () => adminAnsicht("tresor")));
+  d.appendChild(kleinerKnopf("→ Alle Funktionen › Tresor", () => adminAnsicht("tresor")));
   karte.appendChild(d);
 }
 
@@ -6078,7 +6522,7 @@ function tresorUmstellenKarte() {
       await tresorHuelleSchreiben(T, r.huelle, tresor.key, huelleSalz(r.huelle), T.inhaltPruefen(tresor.inhalt), { merken: tresor.gemerkt });
       admin.status = null;
       adminZeichnen();
-      adminMeldung("gut", "Tresor umgestellt. Unter Einstellungen › Vertretung kannst du jetzt eine Vertretung anlegen und freigeben.");
+      adminMeldung("gut", "Tresor umgestellt. Unter Alle Funktionen › Vertretung kannst du jetzt eine Vertretung anlegen und freigeben.");
     } catch (e) {
       b.disabled = false; b.textContent = "Sicherung laden und Tresor umstellen";
       fehler.appendChild(el("div", "meldung schlecht", String(e.message || e)));
@@ -6165,7 +6609,7 @@ async function vertretungSchluesselEntziehen() {
   await tresorAktualisieren();
   if (!tresor.huelle || tresor.huelle.v !== 2) return "";
   if (!tresor.huelle.zugaenge.some((z) => z.typ === "pk")) return "";
-  if (tresor.zustand !== "offen") throw new Error("Tresor nicht offen: Der Schlüssel der alten Vertretung wurde NICHT gewechselt. Bitte Tresor öffnen und unter Einstellungen › Vertretung „Schlüssel jetzt wechseln“ tippen.");
+  if (tresor.zustand !== "offen") throw new Error("Tresor nicht offen: Der Schlüssel der alten Vertretung wurde NICHT gewechselt. Bitte Tresor öffnen und unter Alle Funktionen › Vertretung „Schlüssel jetzt wechseln“ tippen.");
   const sitzung = await sb.auth.getSession();
   const by = sitzung && sitzung.data && sitzung.data.session && sitzung.data.session.user ? String(sitzung.data.session.user.id) : "";
   const neu = await T.zugangEntziehen(tresor.key, tresor.huelle, { updated_at: new Date().toISOString(), by: by });
@@ -6373,8 +6817,8 @@ function vertretungFreigabeKarte(v, tresorV2, offen) {
   const k = el("div", "karte");
   k.appendChild(el("h2", null, "Freigeben"));
   if (!tresorV2) {
-    k.appendChild(el("p", "hinweisbox", "Dafür muss der Tresor einmal umgestellt werden (Einstellungen › Tresor)."));
-    k.appendChild(kleinerKnopf("→ Einstellungen › Tresor", () => adminAnsicht("tresor")));
+    k.appendChild(el("p", "hinweisbox", "Dafür muss der Tresor einmal umgestellt werden (Alle Funktionen › Tresor)."));
+    k.appendChild(kleinerKnopf("→ Alle Funktionen › Tresor", () => adminAnsicht("tresor")));
     return k;
   }
   if (!offen) { k.appendChild(el("p", "hinweisbox", "Bitte zuerst den Tresor öffnen (Startseite).")); return k; }
@@ -6540,7 +6984,7 @@ function adminZeichnen() {
   // Menue (PC und Handy): jede Hauptansicht mit einem Klick; "Einstellungen" = frueher "Mehr"
   const nav = el("div", "admin-nav");
   const aktiv = zuMehr ? "mehr" : (admin.ansicht === "nachfrist" ? "start" : admin.ansicht);
-  [["start", "Start"], ["woche", "Wochenplanung"], ["mitarbeiter", "Mitarbeiter"], ["boerse", "Schichtbörse"], ["mehr", "Einstellungen"]].forEach((n) => {
+  [["start", "Start"], ["woche", "Wochenplanung"], ["mitarbeiter", "Mitarbeiter"], ["boerse", "Schichtbörse"], ["mehr", "Alle Funktionen"]].forEach((n) => {
     const b = el("button", "nav-a" + (n[0] === aktiv ? " an" : ""), n[1]);
     b.type = "button";
     if (n[0] === aktiv) b.setAttribute("aria-current", "page");
@@ -6548,12 +6992,12 @@ function adminZeichnen() {
     nav.appendChild(b);
   });
   leiste.appendChild(nav);
-  // Unterseiten (Einstellungen › …, Start › Abgabe öffnen): Zurueck-Knopf mit Titel
+  // Unterseiten (Alle Funktionen › …, Start › Abgabe öffnen): Zurueck-Knopf mit Titel
   const pfad = $("admin-pfad");
   pfad.textContent = "";
   if (zuMehr || admin.ansicht === "nachfrist") {
     const zeile = el("div", "admin-zurueck");
-    const zurueck = el("button", "zurueck", zuMehr ? "← Einstellungen" : "← Start");
+    const zurueck = el("button", "zurueck", zuMehr ? "← Alle Funktionen" : "← Start");
     zurueck.type = "button";
     zurueck.onclick = () => adminAnsicht(zuMehr ? "mehr" : "start");
     zeile.appendChild(zurueck);
@@ -6563,7 +7007,8 @@ function adminZeichnen() {
   $("admin-huelle").classList.toggle("breit", admin.ansicht === "woche");
   $("admin-huelle").classList.toggle("start", admin.ansicht === "start");
   const wz = $("admin-woche");
-  wz.classList.toggle("verborgen", !WOCHEN_ANSICHTEN.has(admin.ansicht));
+  wz.classList.remove("verborgen");
+  wz.classList.toggle("leer", !WOCHEN_ANSICHTEN.has(admin.ansicht));   // Platz bleibt, damit nichts springt
   wochenZeileAufbauen();
   adminTresorPill();
   adminMeldung(null);
@@ -7233,6 +7678,7 @@ function mitarbeiterVerwaltung(ziel) {
     else einsatzDb = new Map((r.data || []).map((e) => [e.personalnummer, e.einsatz_ab || null]));
     if (r.error) { zeigeMeldung("schlecht", "Mitarbeiter konnten nicht geladen werden: " + r.error.message); return; }
     zugaenge = new Map((r.data || []).map((e) => [e.personalnummer, !!e.aktiv]));
+    if (offen && tresorMinijob()) { try { await minijobModul(); } catch (e) { /* ohne minijob.js keine Wochengrenze in der Liste */ } }
     zeichnen();
   };
 
@@ -7275,31 +7721,79 @@ function mitarbeiterVerwaltung(ziel) {
         }
       }
     }
-    zeilen.forEach((pn) => {
+    // Tabelle (Variante A, Entscheidung Max 2026-12-16); Minijob-Grenze der gewaehlten Woche mit Balken
+    // nur mit Stand UND aktuellem minijob.js; sonst "–" statt eines irrefuehrenden "keine"
+    const mjRoh = offen && admin.kw ? minijobLage(tresorMinijob(), stammProfile, admin.kw) : null;
+    const mjL = mjRoh && mjRoh.stand && mjRoh.modul && !mjRoh.fehler ? mjRoh : null;
+    const grenze = (pn) => (mjL ? minijobGrenzeVon(mjL, pn) : null);
+    const hoechste = Math.max(1, ...zeilen.map((pn) => grenze(pn) || 0));
+    const kwT = admin.kw ? kwText(admin.kw) : "Woche";
+    const huelle = el("div", "ma-tab-huelle");
+    const tab = el("table", "ma-tab");
+    const kopfZ = el("tr");
+    ["Name", "Personalnr.", "Kategorie", "Fahrgem.", "Einsatz", "max. " + kwT, "Push", ""].forEach((t, i) => {
+      const th = el("th", i === 7 ? "ma-akt" : null, t);
+      th.setAttribute("scope", "col");
+      if (i === 7) th.setAttribute("aria-label", "Aktionen");
+      kopfZ.appendChild(th);
+    });
+    const thead = el("thead"); thead.appendChild(kopfZ); tab.appendChild(thead);
+    const tbody = el("tbody"); tab.appendChild(tbody);
+    huelle.appendChild(tab);
+    huelle.addEventListener("scroll", maMenuesZu, { passive: true });
+    if (zeilen.length) liste.appendChild(huelle);
+    const leer = () => el("span", "ma-leer", "–");
+    const zelle = (z, inhalt, klasse) => { const td = el("td", klasse || null); if (typeof inhalt === "string") td.textContent = inhalt; else if (inhalt) td.appendChild(inhalt); z.appendChild(td); return td; };
+    zeilen.forEach((pn, zi) => {
       const p = stammProfile[pn];
       const st = status(pn);
-      const z = el("div", "ma-zeile" + (st !== "aktiv" ? " aus" : ""));
-      const info = el("div", "ma-info");
-      info.appendChild(el("b", null, nameOder(pn)));
-      const teile = [];
-      if (p && p.name) teile.push("Nr. " + pn);
-      if (p) teile.push(p.kategorie === "teilzeit" ? "Teilzeit" : "Minijob");
-      if (p && p.fahrgemeinschaft) teile.push("Fahrgemeinschaft " + p.fahrgemeinschaft);
-      if (p && (p.einsatz_von || p.einsatz_bis)) teile.push("Einsatz " + (p.einsatz_von ? deDatum(p.einsatz_von) : "…") + " – " + (p.einsatz_bis ? deDatum(p.einsatz_bis) : "…"));
-      if (offen && st === "aktiv" && !(p && p.einsatz_von)) teile.push("⚠ Einsatz von fehlt");
-      if (st === "entfernt") teile.push("entfernt");
-      if (st === "ohne") teile.push("ohne Zugang");
-      if (st === "aktiv" && admin.pushStatus && admin.pushStatus.has(pn)) teile.push("🔔 Push an");
-      info.appendChild(el("span", null, teile.join(" · ")));
-      z.appendChild(info);
-      const aktionen = el("div", "ma-aktionen");
+      const z = el("tr", st !== "aktiv" ? "ma-aus" : null);
+      const tdName = zelle(z, el("b", null, nameOder(pn)), "ma-name");
+      if (st === "entfernt") tdName.appendChild(el("span", "ma-klein", "entfernt"));
+      if (st === "ohne") tdName.appendChild(el("span", "ma-klein", "ohne Zugang"));
+      zelle(z, el("span", "ma-nr", pn));
+      zelle(z, p ? (p.kategorie === "teilzeit" ? "Teilzeit" : "Minijob") : leer());
+      zelle(z, p && p.fahrgemeinschaft ? p.fahrgemeinschaft : leer());
+      if (p && p.einsatz_von) zelle(z, p.einsatz_bis ? deDatum(p.einsatz_von) + " – " + deDatum(p.einsatz_bis) : "ab " + deDatum(p.einsatz_von), "ma-std");
+      else if (offen && st === "aktiv") zelle(z, el("span", "ma-warn", "⚠ fehlt"));
+      else zelle(z, p && p.einsatz_bis ? "bis " + deDatum(p.einsatz_bis) : leer());
+      const tdMax = zelle(z, null, "ma-std");
+      if (!mjL || !p || p.kategorie === "teilzeit" || st !== "aktiv") tdMax.appendChild(leer());
+      else if (mjL.beendet && mjL.beendet[pn]) tdMax.appendChild(el("span", "ma-rot", "0 h · Vertrag beendet"));
+      else {
+        const g = grenze(pn);
+        if (g === null) tdMax.appendChild(el("span", "ma-leer", "keine"));
+        else {
+          tdMax.appendChild(el("span", null, minijobStd(g)));
+          const b = el("span", "ma-balken"); b.setAttribute("aria-hidden", "true");
+          const i = el("i"); i.style.width = Math.round(100 * g / hoechste) + "%"; b.appendChild(i);
+          tdMax.appendChild(b);
+        }
+      }
+      if (st === "aktiv" && admin.pushStatus && admin.pushStatus.has(pn)) { const g = el("span", null, "🔔"); g.setAttribute("role", "img"); g.setAttribute("aria-label", "Push an"); zelle(z, g); }
+      else zelle(z, leer());
+      // Aktionen hinter "⋯" (Entscheidung Max 2026-12-16); die Knoepfe selbst bleiben unveraendert
+      const aktionen = el("div", "ma-aktionen ma-menue");
+      aktionen.id = "ma-menue-" + pn;
+      aktionen.setAttribute("role", "group");
+      aktionen.setAttribute("aria-label", "Aktionen für " + nameOder(pn));
+      aktionen.hidden = true;
       if (offen) {
         const bB = el("button", "knopf-klein", "Bearbeiten");
         bB.type = "button";
-        bB.onclick = () => formular(pn);
+        bB.onclick = () => { maMenuesZu(); formular(pn); };
         aktionen.appendChild(bB);
       }
       if (st === "aktiv") {
+        const bN = el("button", "knopf-klein", "Abgabe öffnen (" + NACHFRIST_MINUTEN + " Min.)");
+        bN.type = "button";
+        // oeffnet auf der bekannten Liste "Abgabe fuer eine Person" (Entscheidung Max 2026-12-16): dort Stand und Countdown
+        bN.onclick = () => { admin.nachfristOeffnen = pn; adminAnsicht("nachfrist"); };
+        aktionen.appendChild(bN);
+        const bS = el("button", "knopf-klein", "Selbst eintragen");
+        bS.type = "button";
+        bS.onclick = () => { admin.nachfristSelbst = pn; adminAnsicht("nachfrist"); };
+        aktionen.appendChild(bS);
         const bE = el("button", "knopf-klein", "Entfernen");
         bE.type = "button";
         let scharf = null;
@@ -7343,8 +7837,45 @@ function mitarbeiterVerwaltung(ziel) {
         };
         aktionen.appendChild(bA);
       }
-      z.appendChild(aktionen);
-      liste.appendChild(z);
+      const tdA = el("td", "ma-akt");
+      const mehr = el("button", "ma-mehr", "⋯");
+      mehr.type = "button";
+      mehr.setAttribute("aria-label", "Aktionen für " + nameOder(pn));
+      mehr.setAttribute("aria-controls", aktionen.id);
+      mehr.setAttribute("aria-expanded", "false");
+      const zu = () => { aktionen.hidden = true; mehr.setAttribute("aria-expanded", "false"); };
+      mehr.onclick = (ev) => {
+        ev.stopPropagation();
+        const war = !aktionen.hidden;
+        maMenuesZu();
+        if (war) return;
+        aktionen.hidden = false;
+        mehr.setAttribute("aria-expanded", "true");
+        maMenueSetzen(mehr, aktionen);
+        const erster = aktionen.querySelector("button");
+        if (erster) erster.focus({ preventScroll: true });
+      };
+      aktionen.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        // nach einer Aktion den Fokus auf "⋯" zurueck, bevor das Menue verschwindet
+        if (ev.target.closest("button") && !ev.target.closest("button").textContent.startsWith("Wirklich")) mehr.focus();
+      });
+      aktionen.addEventListener("keydown", (ev) => {
+        const kn = Array.from(aktionen.querySelectorAll("button:not(:disabled)"));
+        const i = kn.indexOf(document.activeElement);
+        if (ev.key === "Escape") { ev.preventDefault(); zu(); mehr.focus(); }
+        else if (ev.key === "ArrowDown") { ev.preventDefault(); kn[(i + 1) % kn.length].focus(); }
+        else if (ev.key === "ArrowUp") { ev.preventDefault(); kn[(i - 1 + kn.length) % kn.length].focus(); }
+        else if (ev.key === "Home") { ev.preventDefault(); kn[0].focus(); }
+        else if (ev.key === "End") { ev.preventDefault(); kn[kn.length - 1].focus(); }
+      });
+      // Tab aus dem Menue heraus schliesst es
+      aktionen.addEventListener("focusout", (ev) => { if (!aktionen.contains(ev.relatedTarget) && ev.relatedTarget !== mehr) zu(); });
+      if (!aktionen.children.length) mehr.disabled = true;
+      tdA.appendChild(mehr);
+      tdA.appendChild(aktionen);
+      z.appendChild(tdA);
+      tbody.appendChild(z);
     });
   };
 
@@ -8966,6 +9497,25 @@ function schrittKopf(nr, titel) {
   return h;
 }
 
+// Karte eines Schritts der Wochenplanung: Kopf (Titel links, Aktion rechts) und Inhalt
+function wpKarte(eltern, nr, titel) {
+  const karte = el("section", "wp-karte");
+  const kopf = el("div", "wp-kopf");
+  const links = el("div", "wp-links");
+  const h = el("h3", "sprungziel", nr + " · " + titel);
+  h.id = "auto-schritt-" + nr;
+  links.appendChild(h);
+  kopf.appendChild(links);
+  const rechts = el("div", "wp-rechts");
+  kopf.appendChild(rechts);
+  karte.appendChild(kopf);
+  const inhalt = el("div", "wp-inhalt");
+  inhalt.id = "wp-k" + nr + "-inhalt";
+  karte.appendChild(inhalt);
+  eltern.appendChild(karte);
+  return { karte: karte, links: links, rechts: rechts, inhalt: inhalt };
+}
+
 function autoZuruecksetzen() {
   auto.kw = null; auto.d = null; auto.erg = null; auto.zuw = null; auto.zuwSolver = null; auto.bedarf = null; auto.eingabe = null;
   auto.bisher = null; auto.stand = null; auto.veroeffentlicht = false; auto.profilVersion = null; auto.minijobAbbild = null;
@@ -8987,11 +9537,8 @@ function adminWoche(ziel) {
     ziel.appendChild(karte);
     return;
   }
-  const karte = el("div", "karte");
+  const karte = el("div", "karte wp-aussen");
   karte.appendChild(el("h2", null, "Wochenplanung " + kwText(admin.kw) + " · " + kwZeitraum(admin.kw)));
-  karte.appendChild(el("p", "hinweisbox",
-    "Vier Schritte: Abgaben prüfen, Planung berechnen, Dispo-Datei für den Kunden, veröffentlichen. " +
-    "Es wird nichts veröffentlicht, bevor du es in Schritt 4 ausdrücklich bestätigst. Klarnamen sind nur hier im Admin-Bereich sichtbar."));
   const box = el("div");
   karte.appendChild(box);
   auto.box = box;
@@ -9096,9 +9643,8 @@ function autoNamenLeiste(ziel) {
     const box = el("div", "meldung info", "⚠ " + fehlend.length + " von " + alle.length + " aktiven Mitarbeitern ohne Namen/Profil – Stammliste unter Mitarbeiter einspielen. ");
     box.appendChild(kleinerKnopf("→ Mitarbeiter", () => adminAnsicht("mitarbeiter")));
     ziel.appendChild(box);
-  } else {
-    ziel.appendChild(el("div", "meldung gut", "✓ Namen und Profile aus dem Tresor für alle " + alle.length + " aktiven Mitarbeiter."));
   }
+  // alles in Ordnung: kein Kasten (Entscheidung Max 2026-12-16)
 }
 
 // Minijob-Grenze im App-Zustand: Stand aus dem offenen Tresor, Profile direkt aus der Stammliste
@@ -9135,6 +9681,7 @@ function minijobLeiste(ziel, lage) {
     const kw = auto.kw || admin.kw;
     const monatNr = (jm) => Number(jm.slice(0, 4)) * 12 + Number(jm.slice(5, 7));
     const veraltet = !!(bis && kw) && monatNr(kw.slice(0, 7)) - monatNr(bis) > 2;
+    if (!veraltet) return;   // alles in Ordnung: kein Kasten (Entscheidung Max 2026-12-16)
     const n = auto.d.mitarbeiter.filter((pn) => minijobGrenzeVon(lage, pn) !== null).length;
     box = el("div", "meldung " + (veraltet ? "schlecht" : "gut"), (veraltet ? "⚠ " : "✓ ") +
       "Minijob-Stand vom " + tagKurz(lage.stand.stand) + " (abgerechnet bis " + monatText(bis) + ") · " + n + " Minijobber mit Wochen-Obergrenze" +
@@ -9185,20 +9732,38 @@ function abgabenAbschnitt(ziel, d) {
   const fehlend = liste.filter((pn) => !abgegeben.has(pn) && !frei[pn]);
   const dF = el("details", "block");
   dF.appendChild(el("summary", null, "Wer fehlt (" + fehlend.length + ")"));
-  const namenListe = (l) => l.map(nameOder).sort((a, b) => a.localeCompare(b, "de")).join(", ") || "–";
+  // Drei Gruppen, ein Name je Zeile, alphabetisch (Entscheidung Max 2026-12-16)
+  const gruppe = (titel, unter, l, wichtig, zusatz) => {
+    const g = el("section", "wf-gruppe" + (wichtig ? " wichtig" : ""));
+    const h = el("h4");
+    h.appendChild(el("span", null, titel));
+    h.appendChild(el("span", "wf-anz", String(l.length)));
+    g.appendChild(h);
+    if (unter) g.appendChild(el("div", "wf-unter", unter));
+    if (!l.length) { g.appendChild(el("div", "wf-leer", "–")); return g; }
+    const ol = el("ol");
+    l.slice().sort((a, b) => nameOder(a).localeCompare(nameOder(b), "de")).forEach((pn) => {
+      const li = el("li");
+      li.appendChild(namensKnoten(nameOder(pn)));
+      const mitName = !!(auto.profile[pn] && auto.profile[pn].name);
+      li.appendChild(el("small", null, zusatz ? zusatz(pn) : (mitName ? "Nr. " + pn : "")));
+      ol.appendChild(li);
+    });
+    g.appendChild(ol);
+    return g;
+  };
   const freiListe = liste.filter((pn) => !abgegeben.has(pn) && frei[pn]);
-  if (freiListe.length) {
-    dF.appendChild(el("div", null, "Urlaub oder noch kein Einsatz – müssen nichts abgeben (" + freiListe.length + "): " + namenListe(freiListe)));
-  }
+  const raster = el("div", "wf-spalten");
   if (admin.pushStatus) {
-    // Push (0017): wer automatisch erinnert wird und wen Max per WhatsApp anschreiben muss
-    const ohnePush = fehlend.filter((pn) => !admin.pushStatus.has(pn));
-    const mitPush = fehlend.filter((pn) => admin.pushStatus.has(pn));
-    dF.appendChild(el("div", null, "Ohne Push – per WhatsApp anschreiben (" + ohnePush.length + "): " + namenListe(ohnePush)));
-    dF.appendChild(el("div", null, "🔔 Mit Push – werden automatisch erinnert (" + mitPush.length + "): " + namenListe(mitPush)));
+    // Push (0017): wen Max per WhatsApp anschreiben muss und wer automatisch erinnert wird
+    raster.appendChild(gruppe("Ohne Push", "per WhatsApp anschreiben", fehlend.filter((pn) => !admin.pushStatus.has(pn)), true));
+    raster.appendChild(gruppe("🔔 Mit Push", "werden automatisch erinnert", fehlend.filter((pn) => admin.pushStatus.has(pn)), false));
   } else {
-    dF.appendChild(el("div", null, namenListe(fehlend)));
+    raster.appendChild(gruppe("Noch nicht abgegeben", null, fehlend, true));
   }
+  raster.appendChild(gruppe("Urlaub oder noch kein Einsatz", "müssen nichts abgeben", freiListe, false,
+    (pn) => frei[pn] === "urlaub" ? "Urlaub" : "noch kein Einsatz"));
+  dF.appendChild(raster);
   ziel.appendChild(dF);
   if (admin.werFehltAuf) {
     // Von der Startseite ("Wer fehlt noch?"): Liste aufklappen und hinscrollen
@@ -9256,48 +9821,58 @@ function autoZeichnen() {
   box.textContent = "";
   const d = auto.d;
 
-  const sprung = el("div", "auto-sprung");
-  sprung.id = "auto-sprung";
-  box.appendChild(sprung);
+  // 1 · Abgaben ("Neu laden" rechts im Kopf)
+  const k1 = wpKarte(box, 1, "Abgaben");
+  abgabenAbschnitt(k1.inhalt, d);
+  const neuLaden = Array.from(k1.inhalt.querySelectorAll("button")).find((b) => b.textContent === "Neu laden");
+  if (neuLaden) k1.rechts.appendChild(neuLaden);
+  // "Wer fehlt" offen zeigen (wie in der Vorschau); "Alle Mitarbeiter" bleibt zum Aufklappen
+  const wf = Array.from(k1.inhalt.querySelectorAll("details")).find((x) => x.querySelector("summary") && x.querySelector("summary").textContent.indexOf("Wer fehlt") === 0);
+  if (wf) { wf.open = true; wf.classList.add("wp-wf"); }
+  const zahlZeile = k1.inhalt.querySelector(":scope > p");
+  if (zahlZeile) { zahlZeile.className = "wp-info"; k1.links.appendChild(zahlZeile); }
 
-  box.appendChild(schrittKopf(1, "Abgaben"));
-  abgabenAbschnitt(box, d);
-
-  box.appendChild(schrittKopf(2, "Planung berechnen"));
-  autoNamenLeiste(box);
+  // 2 · Planung berechnen (Knopf rechts im Kopf)
+  const k2 = wpKarte(box, 2, "Planung berechnen");
+  const z2 = k2.inhalt;
+  autoNamenLeiste(z2);
   const mjLage = minijobLageAktuell();
-  minijobLeiste(box, mjLage);
-  einsatzLeiste(box, mjLage);
-  autoProfileZeichnen(box, mjLage);
+  minijobLeiste(z2, mjLage);
+  einsatzLeiste(z2, mjLage);
   const dB = el("details", "block");
   dB.style.marginTop = "10px";
-  dB.appendChild(el("summary", null, "Bedarf anpassen (" + bedarfKurz() + ")"));
+  dB.appendChild(el("summary", null, "Bedarf anpassen"));
   autoBedarfZeichnen(dB);
-  box.appendChild(dB);
+  z2.appendChild(dB);
 
   const ohneProfil = d.mitarbeiter.filter((pn) => !auto.profile[pn]).length;
   const gate = tresor.zustand !== "offen" || ohneProfil > 0;
   let cbTrotzdem = null;
   if (gate) {
-    box.appendChild(el("div", "meldung schlecht", (tresor.zustand !== "offen" ? "Der Tresor ist nicht offen: " : ohneProfil + " Profile fehlen: ") +
+    z2.appendChild(el("div", "meldung schlecht", (tresor.zustand !== "offen" ? "Der Tresor ist nicht offen: " : ohneProfil + " Profile fehlen: ") +
       "Kategorie, Fahrgemeinschaft und Einsatzzeitraum sind dann unbekannt – Personen ohne Profil gelten als Minijob ohne Fahrgemeinschaft."));
     cbTrotzdem = kontrollKaestchen("Trotzdem ohne vollständige Profile rechnen", false);
-    box.appendChild(cbTrotzdem.label);
+    z2.appendChild(cbTrotzdem.label);
   }
-  const rechnen = mittlererKnopf("Planung berechnen");
+  const rechnen = mittlererKnopf(auto.erg ? "Neu berechnen" : "Planung berechnen");
+  rechnen.style.width = "auto";
+  rechnen.style.marginTop = "0";
   rechnen.disabled = gate;
   if (cbTrotzdem) cbTrotzdem.cb.onchange = () => { rechnen.disabled = !cbTrotzdem.cb.checked; };
   rechnen.onclick = () => autoBerechnen();
-  box.appendChild(rechnen);
+  k2.rechts.appendChild(rechnen);
   if (auto.erg && auto.profilVersion !== stammProfileVersion) {
-    box.appendChild(el("div", "meldung info", "Namen/Profile haben sich seit der Berechnung geändert – bitte Planung neu berechnen. Veröffentlichen ist bis dahin gesperrt."));
+    z2.appendChild(el("div", "meldung info", "Namen/Profile haben sich seit der Berechnung geändert – bitte Planung neu berechnen. Veröffentlichen ist bis dahin gesperrt."));
   } else if (auto.erg && minijobVeraltet()) {
-    box.appendChild(el("div", "meldung info", "Der Minijob-Stand hat sich seit der Berechnung geändert – bitte Planung neu berechnen. Veröffentlichen ist bis dahin gesperrt."));
+    z2.appendChild(el("div", "meldung info", "Der Minijob-Stand hat sich seit der Berechnung geändert – bitte Planung neu berechnen. Veröffentlichen ist bis dahin gesperrt."));
   }
 
   const ergebnis = el("div");
   ergebnis.id = "auto-ergebnis";
-  box.appendChild(ergebnis);
+  z2.appendChild(ergebnis);
+  // 3 und 4 erscheinen erst mit einem berechneten Plan (gefuellt von autoErgebnisZeichnen)
+  wpKarte(box, 3, "Dateien für den Kunden").karte.hidden = true;
+  wpKarte(box, 4, "Veröffentlichen").karte.hidden = true;
   if (auto.erg) autoErgebnisZeichnen(ergebnis);
   autoSprungZeichnen();
 }
@@ -9314,8 +9889,7 @@ function autoSprungZeichnen() {
     b.onclick = () => { const z = $(zielId); if (z) z.scrollIntoView({ behavior: "smooth", block: "start" }); };
     leiste.appendChild(b);
   };
-  knopf("1 Abgaben", "auto-schritt-1");
-  knopf("2 Berechnen", "auto-schritt-2");
+  leiste.style.display = auto.erg ? "" : "none";
   if (!auto.erg) return;
   leiste.appendChild(el("span", "trenner", "Plan:"));
   const fehlerSlots = new Set(auto.erg.verstoesse.filter((v) => v.art === "fehler" && v.slot).map((v) => v.slot));
@@ -9528,7 +10102,6 @@ function autoProfileZeichnen(ziel, mjLage) {
 
 function autoBedarfZeichnen(ziel) {
   const tage = auto.d.tage.map((t) => t.datum).sort();
-  ziel.appendChild(el("div", "etikett", "Bedarf (Personen je Schicht)"));
   const wrap = el("div"); wrap.style.overflowX = "auto";
   const tab = el("table", "liste");
   const kopf = el("tr");
@@ -9662,14 +10235,20 @@ function autoErgebnisZeichnen(ziel) {
     mjUeber.length ? "Minijob-Grenze überschritten: " + mjUeber.length : ""
   ].filter(Boolean).join(" · ");
 
-  const kopf = el("div", "meldung " + (gut && unbesetzt.length === 0 ? "gut" : gut ? "info" : "schlecht"));
-  kopf.textContent =
-    erg.slots.length + " Plätze, " + (erg.slots.length - unbesetzt.length) + " besetzt, " +
-    unbesetzt.length + " unbesetzt, " + fehler.length + " Regelverstöße." +
-    (klaerZahlen ? " " + klaerZahlen + "." : "") +
-    (erg.dauerMs !== undefined ? " (berechnet in " + erg.dauerMs + " ms)" : "");
-  kopf.style.marginTop = "12px";
-  ziel.appendChild(kopf);
+  // Ergebnis als Marken (Max 2026-12-16)
+  const kopf = el("div", "wp-pills");
+  kopf.setAttribute("role", "status");
+  kopf.appendChild(el("span", "wp-pill ok", (erg.slots.length - unbesetzt.length) + " von " + erg.slots.length + " Plätzen besetzt"));
+  if (unbesetzt.length) kopf.appendChild(el("span", "wp-pill warn", unbesetzt.length + " unbesetzt"));
+  kopf.appendChild(el("span", "wp-pill " + (gut ? "ok" : "rot"), fehler.length + " Regelverstöße"));
+  if (ueberWunsch.length) kopf.appendChild(el("span", "wp-pill warn", ueberWunsch.length + " × mehr Schichten als gewünscht"));
+  if (fgGetrennt.length) kopf.appendChild(el("span", "wp-pill warn", fgGetrennt.length + " × Fahrgemeinschaft getrennt"));
+  if (mjUeber.length) kopf.appendChild(el("span", "wp-pill rot", mjUeber.length + " × Minijob-Grenze überschritten"));
+  const k2i = $("wp-k2-inhalt");
+  if (k2i) {
+    k2i.querySelectorAll(":scope > .wp-pills").forEach((x) => x.remove());
+    k2i.insertBefore(kopf, k2i.firstChild);
+  } else ziel.appendChild(kopf);
 
   // "limit", "fahrgemeinschaft" und "minijob" stehen nur in der Box "Vor dem Veroeffentlichen klaeren"
   const verstoesse = erg.verstoesse.filter((v) => v.typ !== "unbesetzt" && v.typ !== "limit" && v.typ !== "fahrgemeinschaft" && v.typ !== "minijob");
@@ -9804,11 +10383,13 @@ function autoErgebnisZeichnen(ziel) {
       if (!liste.length) return;
       const teil = el("div", "auto-schicht");
       schichten.appendChild(teil);
-      teil.appendChild(el("div", "auto-abschnitt", a[2] + " · " + liste[0].beginn + "–" + liste[0].ende));
+      const abschnitt = el("div", "auto-abschnitt", (a[0] === "FRUEH" ? "Früh" : a[0] === "SPAET" ? "Spät" : "Office") + " · " + liste[0].beginn + "–" + liste[0].ende);
+      abschnitt.appendChild(el("span", "wp-zahl", liste.filter((x) => auto.zuw[x.id]).length + "/" + liste.length));
+      teil.appendChild(abschnitt);
       const wrap = el("div", "auto-wrap");
       const tab = el("table", "auto-tab");
       const th = el("tr");
-      ["Position", "Name", "Von", "Bis", "Std", "Alternativen"].forEach((t) => th.appendChild(el("th", null, t)));
+      ["Platz", "Name", "Std"].forEach((t) => th.appendChild(el("th", null, t)));
       tab.appendChild(th);
       let summeMin = 0;
 
@@ -9820,7 +10401,7 @@ function autoErgebnisZeichnen(ziel) {
         if (fehlerHier.length) tr.className = "auto-fehler";
         else if (!aktuell) tr.className = "auto-frei";
 
-        tr.appendChild(el("td", null, a[1] + " " + s.nr));
+        tr.appendChild(el("td", "auto-platz", a[1].replace("ZiG ", "") + " " + s.nr));
 
         const cName = el("td");
         const sel = document.createElement("select");
@@ -9846,12 +10427,10 @@ function autoErgebnisZeichnen(ziel) {
         hinweise.forEach((v) => cName.appendChild(el("div", "auto-hinweis", (v.art === "fehler" ? "✗ " : "• ") + v.text)));
         tr.appendChild(cName);
 
-        tr.appendChild(el("td", "auto-zeit", s.beginn));
-        tr.appendChild(el("td", "auto-zeit", s.ende));
         tr.appendChild(el("td", "auto-zeit", aktuell ? stdText(s.dauer) : "–"));
 
         // Alternativen als Namensliste (frei: alle, sonst die ersten 3 + aufklappbar)
-        const cAlt = el("td", "auto-alt");
+        const cAlt = el("div", "auto-alt");
         const namen = alt.map(nameVon);
         const zeigeAlle = !aktuell || namen.length <= 3;
         // Freier Platz ohne regelkonforme Alternative: kurzer Satz, die lange Namensliste erst auf Klick
@@ -9859,7 +10438,9 @@ function autoErgebnisZeichnen(ziel) {
         const text = el("span", null, namen.length
           ? (zeigeAlle ? namen.join(", ") : namen.slice(0, 3).join(", "))
           : (aktuell ? "–" : (mitKonflikt ? "Niemand ohne Regelkonflikt." : "niemand verfügbar")));
+        if (namen.length || !aktuell) cAlt.appendChild(document.createTextNode(namen.length ? "Alternativen: " : ""));
         cAlt.appendChild(text);
+        if (aktuell && !namen.length) cAlt.hidden = true;
         if (mitKonflikt) {
           const zu = weitere.length + " verfügbar, aber schon eingeplant bzw. Konflikt";
           const mehr = document.createElement("button");
@@ -9887,7 +10468,7 @@ function autoErgebnisZeichnen(ziel) {
           };
           cAlt.appendChild(mehr);
         }
-        tr.appendChild(cAlt);
+        cName.appendChild(cAlt);
         tab.appendChild(tr);
       });
       wrap.appendChild(tab);
@@ -9941,8 +10522,57 @@ function autoErgebnisZeichnen(ziel) {
   wrapM.appendChild(mat);
   ziel.appendChild(wrapM);
 
+  // Plan als Reiter Mo–Fr und "Woche" (Max 2026-12-16); der gewaehlte Reiter bleibt beim Neuzeichnen
+  {
+    const tagBloecke = Array.from(ziel.querySelectorAll(":scope > .auto-tag"));
+    if (tagBloecke.length) {
+      uebersichtKopf.remove();
+      wrapM.id = "auto-uebersicht";
+      const titel = el("h3", "wp-unter", "Plan");
+      const leiste = el("div", "wp-reiter");
+      leiste.setAttribute("role", "tablist");
+      leiste.setAttribute("aria-label", "Tag");
+      ziel.insertBefore(titel, tagBloecke[0]);
+      ziel.insertBefore(leiste, tagBloecke[0]);
+      const panels = tagBloecke.concat([wrapM]);
+      const fehlerIds = new Set(erg.verstoesse.filter((v) => v.art === "fehler" && v.slot).map((v) => v.slot));
+      const knoepfe = [];
+      const zeige = (i, fokus) => {
+        auto.wpReiter = i;
+        panels.forEach((p, j) => { p.hidden = j !== i; });
+        knoepfe.forEach((b, j) => { b.setAttribute("aria-selected", String(j === i)); b.tabIndex = j === i ? 0 : -1; b.classList.toggle("an", j === i); });
+        if (fokus) knoepfe[i].focus();
+      };
+      panels.forEach((p, i) => {
+        const b = el("button", "wp-tab");
+        b.type = "button";
+        b.setAttribute("role", "tab");
+        p.setAttribute("role", "tabpanel");
+        if (i < tagBloecke.length) {
+          const datum = tagBloecke[i].id.replace("auto-tag-", "");
+          const sl = erg.slots.filter((s) => s.datum === datum);
+          const bes = sl.filter((s) => auto.zuw[s.id]).length;
+          b.appendChild(document.createTextNode(AUTO_TAGE[PlanungSolver.wochentagVon(datum) - 1]));
+          b.appendChild(el("span", "wp-pill " + (sl.some((s) => fehlerIds.has(s.id)) ? "rot" : bes < sl.length ? "warn" : "ok"), bes + "/" + sl.length));
+        } else {
+          b.textContent = "Woche";
+        }
+        b.onclick = () => zeige(i);
+        b.onkeydown = (ev) => {
+          if (ev.key === "ArrowRight") { ev.preventDefault(); zeige((i + 1) % panels.length, true); }
+          else if (ev.key === "ArrowLeft") { ev.preventDefault(); zeige((i - 1 + panels.length) % panels.length, true); }
+        };
+        knoepfe.push(b);
+        leiste.appendChild(b);
+      });
+      zeige(Math.min(auto.wpReiter || 0, panels.length - 1));
+    }
+  }
+
   // 3 · Dateien fuer den Kunden: Planung im FedEx-Format (.xlsx) und interne Dispo-Datei (.xlsm)
-  ziel.appendChild(schrittKopf(3, "Dateien für den Kunden"));
+  const wp3 = $("wp-k3-inhalt");
+  if (wp3) { wp3.textContent = ""; wp3.closest(".wp-karte").hidden = false; ziel = wp3; }
+  else ziel.appendChild(schrittKopf(3, "Dateien für den Kunden"));
   const expFedex = mittlererKnopf("Planung für FedEx (.xlsx) herunterladen");
   expFedex.disabled = !auto.vorlage;
   expFedex.onclick = () => autoExportieren(expFedex, "fedex");
@@ -9958,8 +10588,18 @@ function autoErgebnisZeichnen(ziel) {
     ziel.appendChild(vorlageEingabe());
   }
 
+  if (wp3) {
+    const reihe = el("div", "wp-knopfreihe");
+    [expFedex, exp].forEach((b) => { b.style.width = "auto"; b.style.marginTop = "0"; reihe.appendChild(b); });
+    wp3.insertBefore(reihe, wp3.firstChild);
+    const hb = wp3.querySelector(".hinweisbox");
+    if (hb) hb.textContent = "Die FedEx-Datei geht per E-Mail an FedEx (Mo–Mi links, Do und Fr rechts, Summen unten rechts). Ersatzleute stehen nicht darin.";
+  }
+
   // 4 · Veroeffentlichen
-  ziel.appendChild(schrittKopf(4, "Veröffentlichen"));
+  const wp4 = $("wp-k4-inhalt");
+  if (wp4) { wp4.textContent = ""; wp4.closest(".wp-karte").hidden = false; ziel = wp4; }
+  else ziel.appendChild(schrittKopf(4, "Veröffentlichen"));
   const liste = autoListe();
   planungStandHinweis(ziel, admin.kw, auto.stand, auto.bisher || [], liste);
   const unbesetztAnzahl = auto.erg.unbesetzt ? auto.erg.unbesetzt.length : 0;
@@ -9997,6 +10637,7 @@ function autoErgebnisZeichnen(ziel) {
     " Sie ersetzt die bisherige Planung dieser Woche und ist für die Mitarbeiter sofort sichtbar.", false);
   ziel.appendChild(cbV.label);
   const pub = mittlererKnopf("Planung " + kwText(admin.kw) + " (" + liste.length + " Schichten) für Mitarbeiter veröffentlichen");
+  if (wp4) { pub.style.width = "auto"; pub.style.marginTop = "12px"; }
   const pubPruefen = () => {
     pub.disabled = !(cbV.cb.checked && (!cbInfo || cbInfo.cb.checked) && (!cbMinijob || cbMinijob.cb.checked) &&
       gut && liste.length > 0 && !veraltet);
