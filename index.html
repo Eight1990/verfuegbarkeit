@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-ZbppK2+RqvX2O955X6V6oVFQmP4cTlWhJjdY2jhAmLE=' https://challenges.cloudflare.com; style-src 'self' 'sha256-Y4r04uImKlrI39ckoUcv477EFislD2X5HII2M8RhOy8=' 'sha256-WIMKPrLk3R2CTZmbgPGjG/al43WDJ1K3YXNOCLrm13M='; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://egrttdarpmqhczntsqzh.supabase.co wss://egrttdarpmqhczntsqzh.supabase.co; frame-src https://challenges.cloudflare.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-ec03ZUFG7C4fajpXCrYyCiDJoxJM0KSAWtFHM0Ae4Sw=' https://challenges.cloudflare.com; style-src 'self' 'sha256-Y4r04uImKlrI39ckoUcv477EFislD2X5HII2M8RhOy8=' 'sha256-GLvXTMyYfhaqAsfnbOCMQgMI1pJ6i8k7O+eKPNObINg='; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://egrttdarpmqhczntsqzh.supabase.co wss://egrttdarpmqhczntsqzh.supabase.co; frame-src https://challenges.cloudflare.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="light">
@@ -486,16 +486,16 @@
   .adm-pill.fehler{background:#fbe9e7;color:var(--rot);}
 
   /* ---------- Knoepfe ---------- */
-  #screen-admin .adm-knopf{
+  :is(#screen-admin,.adm-dlg) .adm-knopf{
     min-height:44px;padding:0 14px;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer;
     display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;
   }
-  #screen-admin .adm-knopf.btn-s{border:1px solid #CFCFC7;background:#FFFFFF;color:#2B2B2B;}
-  #screen-admin .adm-knopf.btn-d{border:none;background:#4D4D4D;color:#FFFFFF;}
-  #screen-admin .adm-knopf.btn-p{border:none;background:#C5D32A;color:#2B2B2B;}
-  #screen-admin .adm-knopf.gross{min-height:48px;padding:0 20px;border-radius:10px;font-size:15px;font-weight:400;}
-  #screen-admin .adm-knopf.btn-p.gross{padding:0 22px;font-size:16px;font-weight:700;}
-  #screen-admin .adm-knopf:disabled{opacity:.6;cursor:default;}
+  :is(#screen-admin,.adm-dlg) .adm-knopf.btn-s{border:1px solid #CFCFC7;background:#FFFFFF;color:#2B2B2B;}
+  :is(#screen-admin,.adm-dlg) .adm-knopf.btn-d{border:none;background:#4D4D4D;color:#FFFFFF;}
+  :is(#screen-admin,.adm-dlg) .adm-knopf.btn-p{border:none;background:#C5D32A;color:#2B2B2B;}
+  :is(#screen-admin,.adm-dlg) .adm-knopf.gross{min-height:48px;padding:0 20px;border-radius:10px;font-size:15px;font-weight:400;}
+  :is(#screen-admin,.adm-dlg) .adm-knopf.btn-p.gross{padding:0 22px;font-size:16px;font-weight:700;}
+  :is(#screen-admin,.adm-dlg) .adm-knopf:disabled{opacity:.6;cursor:default;}
   #screen-admin .adm-link{
     background:none;border:0;padding:0 4px;min-height:44px;font-size:13px;color:#4D4D4D;
     text-decoration:underline;cursor:pointer;align-self:center;
@@ -746,6 +746,16 @@
   .wf-gruppe ol{margin:0;padding:0;list-style:none;}
   .wf-gruppe li{padding:6px 0;border-top:1px solid #F0F0EA;font-size:15px;display:flex;justify-content:space-between;gap:8px;}
   .wf-gruppe li small{color:#6B6B6B;font-size:12px;white-space:nowrap;}
+  .wf-gruppe li.wf-klick{padding:0;display:block;}
+  .wf-person{display:flex;justify-content:space-between;align-items:center;gap:8px;width:calc(100% + 12px);min-height:40px;margin:0 -6px;padding:6px;border:0;border-radius:6px;background:none;text-align:left;font:inherit;font-size:15px;color:inherit;cursor:pointer;}
+  @media (hover:hover) and (pointer:fine){ .wf-person:hover{background:#F2F2F2;} }
+  .wf-person:focus-visible{outline:2px solid #4D4D4D;outline-offset:-2px;}
+  .wf-person small{color:#6B6B6B;font-size:12px;white-space:nowrap;}
+  .wf-person small.offen{color:#4A5410;font-weight:700;background:#EEF3C9;border-radius:999px;padding:2px 8px;}
+  .wf-person small.ok{color:#3d6b12;font-weight:700;}
+  .adm-dlg-koerper{overflow:auto;padding:0 18px 18px;display:flex;flex-direction:column;gap:10px;}
+  .adm-dlg-koerper .meldung{margin:0;}
+  .adm-dlg-koerper .adm-knoepfe .adm-knopf{flex:1 1 auto;}
   /* C: KW-Zeile behaelt in allen Reitern ihren Platz (leer, wo sie nichts bewirkt); Scrollleiste verschiebt nichts */
   #admin-woche.leer{visibility:hidden;}
   html:has(#screen-admin:not(.verborgen)){scrollbar-gutter:stable;}
@@ -815,8 +825,8 @@
   #screen-admin .btn-p:active{box-shadow:0 1px 0 #A9B51F;}
   #screen-admin .btn-p .arr{transition:transform .2s cubic-bezier(.2,.8,.2,1);}
   #screen-admin .btn-p:hover .arr{transform:translateX(5px);}
-  #screen-admin .btn-s:hover:not(:disabled){border-color:#4D4D4D;box-shadow:0 6px 14px -8px rgba(0,0,0,.35);}
-  #screen-admin .btn-d:hover:not(:disabled){background-color:#2B2B2B;box-shadow:0 6px 14px -6px rgba(0,0,0,.45);}
+  :is(#screen-admin,.adm-dlg) .btn-s:hover:not(:disabled){border-color:#4D4D4D;box-shadow:0 6px 14px -8px rgba(0,0,0,.35);}
+  :is(#screen-admin,.adm-dlg) .btn-d:hover:not(:disabled){background-color:#2B2B2B;box-shadow:0 6px 14px -6px rgba(0,0,0,.45);}
   #screen-admin .btn-ok{background-color:#C5D32A !important;color:#2B2B2B !important;animation:adm-pop .35s cubic-bezier(.2,1.6,.4,1);}
   #screen-admin .btn-i:hover:not(:disabled){border-color:#4D4D4D;color:#2B2B2B;}
   #screen-admin .btn-i.prev:hover:not(:disabled) svg{transform:translateX(-3px);}
@@ -5205,6 +5215,271 @@ function adminMehr(ziel) {
   if (!st) adminStatusLaden().then(() => { if (admin.ansicht === "mehr") adminZeichnen(); }).catch(() => { /* Infos bleiben allgemein */ });
 }
 
+// Formular "Selbst eintragen" (RPC abgabe_fuer_person, Migration 0019; Sperren 0022/0023) fuer die aktive Woche.
+// Genutzt von "Abgabe nachholen" und vom Fenster in Wochenplanung › Abgaben (abgabePersonDialog).
+// o: { meldung(art, text), vorZeigen(), abbrechen(), fertig() }. Rueckgabe false = nicht geladen.
+async function selbstEintragFormular(eintrag, pn, kw, nameText, o) {
+  let r;
+  try {
+    r = await Promise.all([
+      sb.from("week_days").select("datum, wochentag, gesperrt, grund").eq("kw_start_datum", kw).order("datum"),
+      sb.from("week_shifts").select("datum, schicht_id, name, sortierung, beginn, ende, aktiv")
+        .eq("kw_start_datum", kw).order("datum").order("sortierung"),
+      sb.from("availability").select("datum, schicht_id").eq("kw_start_datum", kw).eq("personalnummer", pn),
+      sb.from("submissions").select("max_schichten, abgegeben_am").eq("kw_start_datum", kw).eq("personalnummer", pn).maybeSingle(),
+      sb.from("planung").select("personalnummer").eq("kw_start_datum", kw).limit(1)
+    ]);
+  } catch (e) {
+    o.meldung("schlecht", String((e && e.message) || e));
+    return false;
+  }
+  for (let i = 0; i < 4; i++) if (r[i].error) { o.meldung("schlecht", r[i].error.message); return false; }
+  o.meldung(null);
+
+  const proTag = {};
+  for (const s of r[1].data || []) if (s.aktiv) (proTag[s.datum] = proTag[s.datum] || []).push(s);
+  const tage = (r[0].data || []).map((t) => ({
+    datum: t.datum, wochentag: t.wochentag, gesperrt: t.gesperrt, grund: t.grund, schichten: proTag[t.datum] || []
+  }));
+  const vorher = new Set((r[2].data || []).map((v) => v.datum + "|" + v.schicht_id));
+  const abgabe = r[3].data;
+  const hatPlanung = !r[4].error && (r[4].data || []).length > 0;
+
+  if (o.vorZeigen) o.vorZeigen();
+  eintrag.textContent = "";
+  eintrag.classList.remove("verborgen");
+
+  eintrag.appendChild(el("h3", null, "Selbst eintragen: " + nameText + " · " + kwText(kw)));
+  eintrag.appendChild(el("p", "hinweisbox",
+    (stammProfile[pn] && stammProfile[pn].name ? "Nr. " + pn + " · " : "") +
+    (abgabe && abgabe.abgegeben_am ? "Bisher abgegeben " + zeitpunktText(abgabe.abgegeben_am) : "Noch nicht abgegeben") +
+    ". Speichern ersetzt die bisherige Abgabe dieser Person."));
+  if (hatPlanung) {
+    eintrag.appendChild(el("p", "status-nein", "Für diese Woche gibt es schon eine Planung. Nach dem Speichern ggf. neu planen."));
+  }
+
+  // Höchstens … Schichten: wie in der Mitarbeiter-Ansicht keine Angabe oder 1 bis 10
+  const maxFeld = el("div", "se-feld");
+  const maxLab = el("label", null, "Höchstens");
+  maxLab.htmlFor = "se-max";
+  const maxSel = document.createElement("select");
+  maxSel.id = "se-max";
+  const leer = document.createElement("option");
+  leer.value = ""; leer.textContent = "keine Angabe";
+  maxSel.appendChild(leer);
+  for (let n = 1; n <= 10; n++) {
+    const o = document.createElement("option");
+    o.value = String(n); o.textContent = String(n);
+    maxSel.appendChild(o);
+  }
+  const maxAlt = abgabe ? abgabe.max_schichten : null;
+  maxSel.value = (maxAlt !== null && maxAlt !== undefined && maxAlt >= 1 && maxAlt <= 10) ? String(maxAlt) : "";
+  maxFeld.appendChild(maxLab);
+  maxFeld.appendChild(maxSel);
+  maxFeld.appendChild(el("span", null, "Schichten"));
+  eintrag.appendChild(maxFeld);
+
+  // Kann diese Woche nicht
+  const neinFeld = el("label", "se-feld");
+  const nein = document.createElement("input");
+  nein.type = "checkbox";
+  const angezeigt = new Set();
+  tage.forEach((t) => { if (!t.gesperrt) t.schichten.forEach((s) => angezeigt.add(t.datum + "|" + s.schicht_id)); });
+  const vorbelegt = new Set(Array.from(vorher).filter((k) => angezeigt.has(k)));
+  nein.checked = !!(abgabe && abgabe.abgegeben_am) && vorbelegt.size === 0;
+  neinFeld.appendChild(nein);
+  neinFeld.appendChild(el("span", null, "Kann diese Woche nicht"));
+  eintrag.appendChild(neinFeld);
+
+  const kaestchen = [];
+  const hm = (t) => (t || "").slice(0, 5);   // "uhr" ist in dieser Funktion der Timer weiter unten
+  if (!tage.length) eintrag.appendChild(el("p", null, "Für diese Woche sind keine Tage angelegt."));
+  tage.forEach((t) => {
+    const block = el("div", "se-tag" + (t.gesperrt ? " gesperrt" : ""));
+    block.appendChild(el("div", "se-tag-kopf", (TEXTE.wochentage[t.wochentag - 1] || "") + " · " + tagKurz(t.datum)));
+    if (t.gesperrt) {
+      block.appendChild(el("div", null, "Gesperrt" + (t.grund ? ": " + t.grund : "")));
+    } else if (!t.schichten.length) {
+      block.appendChild(el("div", null, "Keine Schicht an diesem Tag."));
+    } else {
+      t.schichten.forEach((s) => {
+        const lab = el("label", "se-schicht");
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = vorbelegt.has(t.datum + "|" + s.schicht_id);
+        lab.appendChild(cb);
+        lab.appendChild(el("span", null, (s.name || s.schicht_id) + " · " + hm(s.beginn) + "–" + hm(s.ende)));
+        block.appendChild(lab);
+        kaestchen.push({ cb: cb, lab: lab, datum: t.datum, schicht_id: s.schicht_id });
+      });
+    }
+    eintrag.appendChild(block);
+  });
+
+  const neinAnwenden = () => {
+    kaestchen.forEach((k) => {
+      if (nein.checked) k.cb.checked = false;
+      k.cb.disabled = nein.checked;
+      k.lab.classList.toggle("aus", nein.checked);
+    });
+    maxSel.disabled = nein.checked;
+  };
+  nein.onchange = neinAnwenden;
+  neinAnwenden();
+
+  const knoepfe = el("div", "adm-knoepfe");
+  const bSpeichern = admKnopf("Speichern", "btn-d", null, true);
+  const bAbbrechen = admKnopf("Abbrechen", "btn-s", () => { o.meldung(null); o.abbrechen(); }, true);
+  knoepfe.appendChild(bSpeichern);
+  knoepfe.appendChild(bAbbrechen);
+  eintrag.appendChild(knoepfe);
+
+  bSpeichern.onclick = async () => {
+    const eintraege = nein.checked ? [] : kaestchen
+      .filter((k) => k.cb.checked)
+      .map((k) => ({ datum: k.datum, schicht_id: k.schicht_id }));
+    if (!nein.checked && !eintraege.length) {
+      o.meldung("schlecht", "Bitte mindestens eine Schicht ankreuzen oder „Kann diese Woche nicht“ wählen.");
+      return;
+    }
+    bSpeichern.disabled = true; bAbbrechen.disabled = true;
+    let antwort;
+    try {
+      antwort = await sb.rpc("abgabe_fuer_person", {
+        p_personalnummer: pn,
+        p_max_schichten: (nein.checked || maxSel.value === "") ? null : Number(maxSel.value),
+        p_eintraege: eintraege
+      });
+    } catch (e) {
+      antwort = { error: { message: String((e && e.message) || e) } };
+    }
+    bSpeichern.disabled = false; bAbbrechen.disabled = false;
+    if (antwort.error) {
+      const m = antwort.error.message || "";
+      o.meldung("schlecht", (antwort.error.code === "PGRST202" || /schema cache|Could not find the function|abgabe_fuer_person.*does not exist/i.test(m))
+        ? "Die Datenbank kennt das noch nicht: bitte supabase/migrations/0019_abgabe_fuer_person.sql im SQL Editor ausführen. (" + m + ")"
+        : m);
+      return;
+    }
+    await o.fertig();
+  };
+  return true;
+}
+
+// Wochenplanung › Abgaben: Name antippen = Fenster mit "Selbst eintragen" und "10 Min. öffnen" (Max 2026-12-18),
+// damit Max nicht in "Abgabe nachholen" wechseln muss. Beides wirkt (wie dort) nur auf die aktive Woche.
+// nachher({ offenBis }) bzw. nachher({ gespeichert: true }) meldet das Ergebnis an die Liste zurueck.
+function abgabePersonDialog(pn, nameText, zurueckFokus, nachher) {
+  const hg = el("div", "adm-dlg-hg");
+  const box = el("div", "adm-dlg");
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+  box.setAttribute("aria-labelledby", "adm-dlg-titel");
+  const kopf = el("div", "adm-dlg-kopf");
+  const zeile = el("div", "adm-dlg-zeile");
+  const titel = el("h3");
+  titel.id = "adm-dlg-titel";
+  titel.appendChild(namensKnoten(nameText));
+  zeile.appendChild(titel);
+  const x = el("button", "adm-dlg-x", "×");
+  x.type = "button";
+  x.setAttribute("aria-label", "Schließen");
+  zeile.appendChild(x);
+  kopf.appendChild(zeile);
+  box.appendChild(kopf);
+  const koerper = el("div", "adm-dlg-koerper");
+  const info = el("p", "adm-dlg-hinweis", TEXTE.laedt);
+  const meld = el("div", "verborgen");
+  meld.setAttribute("role", "status");
+  const knoepfe = el("div", "adm-knoepfe");
+  const bSelbst = admKnopf("Selbst eintragen", "btn-d", null, true);
+  const bAuf = admKnopf(NACHFRIST_MINUTEN + " Min. öffnen", "btn-s", null, true);
+  bSelbst.disabled = true; bAuf.disabled = true;
+  knoepfe.appendChild(bSelbst); knoepfe.appendChild(bAuf);
+  const formular = el("div", "verborgen");
+  [info, meld, knoepfe, formular].forEach((t) => koerper.appendChild(t));
+  box.appendChild(koerper);
+  hg.appendChild(box);
+  document.body.appendChild(hg);
+  const hinten = document.getElementById("screen-admin");
+  if (hinten) hinten.inert = true;
+  const meldung = (art, text) => {
+    if (!text) { meld.className = "verborgen"; meld.textContent = ""; return; }
+    meld.className = "meldung " + art;
+    meld.textContent = text;
+  };
+  const taste = (e) => {
+    if (e.key === "Escape") { zu(); return; }
+    if (e.key !== "Tab") return;
+    const f = Array.from(box.querySelectorAll("button, input, select")).filter((t) => !t.disabled && t.offsetParent !== null);
+    if (!f.length) return;
+    if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+  };
+  let offen = true;
+  const zu = () => {
+    if (!offen) return;
+    offen = false;
+    document.removeEventListener("keydown", taste);
+    if (hinten) hinten.inert = false;
+    hg.classList.add("zu");
+    setTimeout(() => hg.remove(), 160);
+    if (zurueckFokus && document.body.contains(zurueckFokus)) zurueckFokus.focus();
+  };
+  document.addEventListener("keydown", taste);
+  x.onclick = zu;
+  hg.onclick = (e) => { if (e.target === hg) zu(); };
+  x.focus();
+
+  const mitNr = !!(stammProfile[pn] && stammProfile[pn].name);
+  let kw = null;
+  (async () => {
+    const kwA = await sb.rpc("aktive_woche");
+    if (kwA.error) throw kwA.error;
+    kw = kwA.data;
+    const r = await Promise.all([
+      sb.from("submissions").select("abgegeben_am").eq("kw_start_datum", kw).eq("personalnummer", pn).maybeSingle(),
+      sb.from("nachfrist").select("bis").eq("kw_start_datum", kw).eq("personalnummer", pn).maybeSingle()
+    ]);
+    if (!offen) return;
+    const teile = [];
+    if (mitNr) teile.push("Nr. " + pn);
+    const zeit = !r[0].error && r[0].data ? r[0].data.abgegeben_am : null;
+    teile.push(zeit ? "abgegeben " + zeitpunktText(zeit) : "noch nicht abgegeben");
+    const bis = !r[1].error && r[1].data ? r[1].data.bis : null;
+    if (bis && new Date(bis) > new Date()) teile.push("offen bis " + uhrzeitText(bis) + " Uhr");
+    info.textContent = teile.join(" · ");
+    if (admin.kw && kw !== admin.kw) {
+      meldung("info", "Geht nur für die aktive Woche (" + kwText(kw) + "). Du schaust gerade " + kwText(admin.kw) + " an.");
+      return;
+    }
+    bSelbst.disabled = false; bAuf.disabled = false;
+    bSelbst.focus();
+  })().catch((e) => { if (offen) { info.textContent = ""; meldung("schlecht", String((e && e.message) || e)); } });
+
+  bAuf.onclick = async () => {
+    bAuf.disabled = true; bSelbst.disabled = true;
+    let erg;
+    try { erg = await sb.rpc("nachfrist_oeffnen", { p_personalnummer: pn, p_minuten: NACHFRIST_MINUTEN }); }
+    catch (e) { erg = { error: { message: String((e && e.message) || e) } }; }
+    if (erg.error) { bAuf.disabled = false; bSelbst.disabled = false; meldung("schlecht", erg.error.message); return; }
+    zu();
+    if (nachher) nachher({ offenBis: erg.data && erg.data.bis });
+  };
+  bSelbst.onclick = async () => {
+    bAuf.disabled = true; bSelbst.disabled = true;
+    const ok = await selbstEintragFormular(formular, pn, kw, nameText, {
+      meldung: meldung,
+      vorZeigen: () => { info.classList.add("verborgen"); knoepfe.classList.add("verborgen"); },
+      abbrechen: zu,
+      fertig: () => { zu(); if (nachher) nachher({ gespeichert: true }); }
+    });
+    if (!ok) { bAuf.disabled = false; bSelbst.disabled = false; return; }
+    const erstes = formular.querySelector("select, input");
+    if (erstes) erstes.focus();
+  };
+}
+
 // ---------- Start > Abgabe für eine Person öffnen (Nachfrist, Migration 0015) ----------
 // Gilt immer für die aktive Woche (die Woche, die Mitarbeitende gerade bearbeiten),
 // nicht für die oben gewählte Woche. Der Server schließt nach Ablauf von selbst.
@@ -5333,157 +5608,23 @@ function adminNachfrist(ziel) {
 
   const selbstEintragen = async (pn, knopf) => {
     if (!d) return;
-    const kw = d.kw;
     knopf.disabled = true;
-    let r;
+    let ok;
     try {
-      r = await Promise.all([
-        sb.from("week_days").select("datum, wochentag, gesperrt, grund").eq("kw_start_datum", kw).order("datum"),
-        sb.from("week_shifts").select("datum, schicht_id, name, sortierung, beginn, ende, aktiv")
-          .eq("kw_start_datum", kw).order("datum").order("sortierung"),
-        sb.from("availability").select("datum, schicht_id").eq("kw_start_datum", kw).eq("personalnummer", pn),
-        sb.from("submissions").select("max_schichten, abgegeben_am").eq("kw_start_datum", kw).eq("personalnummer", pn).maybeSingle(),
-        sb.from("planung").select("personalnummer").eq("kw_start_datum", kw).limit(1)
-      ]);
-    } catch (e) {
-      adminMeldung("schlecht", String((e && e.message) || e));
-      return;
+      ok = await selbstEintragFormular(eintrag, pn, d.kw, nameOder(pn), {
+        meldung: adminMeldung,
+        vorZeigen: () => [hinweis, suche, liste].forEach((x) => x.classList.add("verborgen")),
+        abbrechen: zurListe,
+        fertig: async () => {
+          adminMeldung("gut", nameOder(pn) + ": Verfügbarkeit gespeichert.");
+          zurListe();
+          await laden();
+        }
+      });
     } finally {
       knopf.disabled = false;
     }
-    for (let i = 0; i < 4; i++) if (r[i].error) { adminMeldung("schlecht", r[i].error.message); return; }
-    adminMeldung(null);
-
-    const proTag = {};
-    for (const s of r[1].data || []) if (s.aktiv) (proTag[s.datum] = proTag[s.datum] || []).push(s);
-    const tage = (r[0].data || []).map((t) => ({
-      datum: t.datum, wochentag: t.wochentag, gesperrt: t.gesperrt, grund: t.grund, schichten: proTag[t.datum] || []
-    }));
-    const vorher = new Set((r[2].data || []).map((v) => v.datum + "|" + v.schicht_id));
-    const abgabe = r[3].data;
-    const hatPlanung = !r[4].error && (r[4].data || []).length > 0;
-
-    [hinweis, suche, liste].forEach((x) => x.classList.add("verborgen"));
-    eintrag.textContent = "";
-    eintrag.classList.remove("verborgen");
-
-    eintrag.appendChild(el("h3", null, "Selbst eintragen: " + nameOder(pn) + " · " + kwText(kw)));
-    eintrag.appendChild(el("p", "hinweisbox",
-      (stammProfile[pn] && stammProfile[pn].name ? "Nr. " + pn + " · " : "") +
-      (abgabe && abgabe.abgegeben_am ? "Bisher abgegeben " + zeitpunktText(abgabe.abgegeben_am) : "Noch nicht abgegeben") +
-      ". Speichern ersetzt die bisherige Abgabe dieser Person."));
-    if (hatPlanung) {
-      eintrag.appendChild(el("p", "status-nein", "Für diese Woche gibt es schon eine Planung. Nach dem Speichern ggf. neu planen."));
-    }
-
-    // Höchstens … Schichten: wie in der Mitarbeiter-Ansicht keine Angabe oder 1 bis 10
-    const maxFeld = el("div", "se-feld");
-    const maxLab = el("label", null, "Höchstens");
-    maxLab.htmlFor = "se-max";
-    const maxSel = document.createElement("select");
-    maxSel.id = "se-max";
-    const leer = document.createElement("option");
-    leer.value = ""; leer.textContent = "keine Angabe";
-    maxSel.appendChild(leer);
-    for (let n = 1; n <= 10; n++) {
-      const o = document.createElement("option");
-      o.value = String(n); o.textContent = String(n);
-      maxSel.appendChild(o);
-    }
-    const maxAlt = abgabe ? abgabe.max_schichten : null;
-    maxSel.value = (maxAlt !== null && maxAlt !== undefined && maxAlt >= 1 && maxAlt <= 10) ? String(maxAlt) : "";
-    maxFeld.appendChild(maxLab);
-    maxFeld.appendChild(maxSel);
-    maxFeld.appendChild(el("span", null, "Schichten"));
-    eintrag.appendChild(maxFeld);
-
-    // Kann diese Woche nicht
-    const neinFeld = el("label", "se-feld");
-    const nein = document.createElement("input");
-    nein.type = "checkbox";
-    const angezeigt = new Set();
-    tage.forEach((t) => { if (!t.gesperrt) t.schichten.forEach((s) => angezeigt.add(t.datum + "|" + s.schicht_id)); });
-    const vorbelegt = new Set(Array.from(vorher).filter((k) => angezeigt.has(k)));
-    nein.checked = !!(abgabe && abgabe.abgegeben_am) && vorbelegt.size === 0;
-    neinFeld.appendChild(nein);
-    neinFeld.appendChild(el("span", null, "Kann diese Woche nicht"));
-    eintrag.appendChild(neinFeld);
-
-    const kaestchen = [];
-    const hm = (t) => (t || "").slice(0, 5);   // "uhr" ist in dieser Funktion der Timer weiter unten
-    if (!tage.length) eintrag.appendChild(el("p", null, "Für diese Woche sind keine Tage angelegt."));
-    tage.forEach((t) => {
-      const block = el("div", "se-tag" + (t.gesperrt ? " gesperrt" : ""));
-      block.appendChild(el("div", "se-tag-kopf", (TEXTE.wochentage[t.wochentag - 1] || "") + " · " + tagKurz(t.datum)));
-      if (t.gesperrt) {
-        block.appendChild(el("div", null, "Gesperrt" + (t.grund ? ": " + t.grund : "")));
-      } else if (!t.schichten.length) {
-        block.appendChild(el("div", null, "Keine Schicht an diesem Tag."));
-      } else {
-        t.schichten.forEach((s) => {
-          const lab = el("label", "se-schicht");
-          const cb = document.createElement("input");
-          cb.type = "checkbox";
-          cb.checked = vorbelegt.has(t.datum + "|" + s.schicht_id);
-          lab.appendChild(cb);
-          lab.appendChild(el("span", null, (s.name || s.schicht_id) + " · " + hm(s.beginn) + "–" + hm(s.ende)));
-          block.appendChild(lab);
-          kaestchen.push({ cb: cb, lab: lab, datum: t.datum, schicht_id: s.schicht_id });
-        });
-      }
-      eintrag.appendChild(block);
-    });
-
-    const neinAnwenden = () => {
-      kaestchen.forEach((k) => {
-        if (nein.checked) k.cb.checked = false;
-        k.cb.disabled = nein.checked;
-        k.lab.classList.toggle("aus", nein.checked);
-      });
-      maxSel.disabled = nein.checked;
-    };
-    nein.onchange = neinAnwenden;
-    neinAnwenden();
-
-    const knoepfe = el("div", "adm-knoepfe");
-    const bSpeichern = admKnopf("Speichern", "btn-d", null, true);
-    const bAbbrechen = admKnopf("Abbrechen", "btn-s", () => { adminMeldung(null); zurListe(); }, true);
-    knoepfe.appendChild(bSpeichern);
-    knoepfe.appendChild(bAbbrechen);
-    eintrag.appendChild(knoepfe);
-
-    bSpeichern.onclick = async () => {
-      const eintraege = nein.checked ? [] : kaestchen
-        .filter((k) => k.cb.checked)
-        .map((k) => ({ datum: k.datum, schicht_id: k.schicht_id }));
-      if (!nein.checked && !eintraege.length) {
-        adminMeldung("schlecht", "Bitte mindestens eine Schicht ankreuzen oder „Kann diese Woche nicht“ wählen.");
-        return;
-      }
-      bSpeichern.disabled = true; bAbbrechen.disabled = true;
-      let antwort;
-      try {
-        antwort = await sb.rpc("abgabe_fuer_person", {
-          p_personalnummer: pn,
-          p_max_schichten: (nein.checked || maxSel.value === "") ? null : Number(maxSel.value),
-          p_eintraege: eintraege
-        });
-      } catch (e) {
-        antwort = { error: { message: String((e && e.message) || e) } };
-      }
-      bSpeichern.disabled = false; bAbbrechen.disabled = false;
-      if (antwort.error) {
-        const m = antwort.error.message || "";
-        adminMeldung("schlecht", (antwort.error.code === "PGRST202" || /schema cache|Could not find the function|abgabe_fuer_person.*does not exist/i.test(m))
-          ? "Die Datenbank kennt das noch nicht: bitte supabase/migrations/0019_abgabe_fuer_person.sql im SQL Editor ausführen. (" + m + ")"
-          : m);
-        return;
-      }
-      adminMeldung("gut", nameOder(pn) + ": Verfügbarkeit gespeichert.");
-      zurListe();
-      await laden();
-    };
-    eintrag.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (ok) eintrag.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   suche.oninput = zeichneListe;
@@ -9743,10 +9884,17 @@ function abgabenAbschnitt(ziel, d) {
     if (!l.length) { g.appendChild(el("div", "wf-leer", "–")); return g; }
     const ol = el("ol");
     l.slice().sort((a, b) => nameOder(a).localeCompare(nameOder(b), "de")).forEach((pn) => {
-      const li = el("li");
-      li.appendChild(namensKnoten(nameOder(pn)));
+      // Name antippen: selbst eintragen oder Abgabe kurz oeffnen, ohne die Ansicht zu wechseln (Max 2026-12-18)
+      const li = el("li", "wf-klick");
+      const b = el("button", "wf-person");
+      b.type = "button";
+      b.appendChild(namensKnoten(nameOder(pn)));
       const mitName = !!(auto.profile[pn] && auto.profile[pn].name);
-      li.appendChild(el("small", null, zusatz ? zusatz(pn) : (mitName ? "Nr. " + pn : "")));
+      const klein = el("small", null, zusatz ? zusatz(pn) : (mitName ? "Nr. " + pn : ""));
+      b.appendChild(klein);
+      b.setAttribute("aria-label", nameOder(pn) + ": selbst eintragen oder Abgabe öffnen");
+      b.onclick = () => abgabePersonDialog(pn, nameOder(pn), b, (erg) => abgabeNachher(ziel, b, klein, erg));
+      li.appendChild(b);
       ol.appendChild(li);
     });
     g.appendChild(ol);
@@ -9803,6 +9951,27 @@ function abgabenAbschnitt(ziel, d) {
   wrap.appendChild(tab);
   dA.appendChild(wrap);
   ziel.appendChild(dA);
+}
+
+// Ergebnis aus dem Fenster "Selbst eintragen / öffnen" in der Liste zeigen
+function abgabeNachher(ziel, knopf, klein, erg) {
+  if (erg.offenBis) {
+    klein.textContent = "offen bis " + uhrzeitText(erg.offenBis) + " Uhr";
+    klein.className = "offen";
+    return;
+  }
+  if (!erg.gespeichert) return;
+  if (auto.erg && !auto.veroeffentlicht) {
+    // Berechneten Entwurf nicht ungefragt verwerfen
+    klein.textContent = "✓ eingetragen";
+    klein.className = "ok";
+    if (!ziel.querySelector(".wf-nachgetragen")) {
+      const box = el("div", "meldung info wf-nachgetragen", "Gespeichert. Der berechnete Entwurf kennt das noch nicht: „Neu laden“, dann neu berechnen.");
+      ziel.insertBefore(box, ziel.firstChild);
+    }
+    return;
+  }
+  autoLaden();
 }
 
 function neuLadenMitRueckfrage(ziel) {
